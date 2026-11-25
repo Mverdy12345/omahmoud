@@ -1,0 +1,199 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardContent,
+} from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { Badge } from "@/components/ui/badge";
+import { Copy, ClipboardCheck, ImageIcon, VideoIcon, GitMerge, ListIcon, SearchIcon } from "lucide-react";
+
+interface HealthState {
+  authRequired: boolean;
+}
+
+const TOOLS: Array<{ name: string; desc: string; icon: React.ReactNode }> = [
+  { name: "generate_image", desc: "توليد صورة من وصف نصي", icon: <ImageIcon className="h-3 w-3" /> },
+  { name: "generate_video", desc: "توليد فيديو بصوت متزامن", icon: <VideoIcon className="h-3 w-3" /> },
+  { name: "merge_videos", desc: "دمج عدة مقاطع في فيديو واحد", icon: <GitMerge className="h-3 w-3" /> },
+  { name: "get_task", desc: "تتبع حالة أي مهمة", icon: <SearchIcon className="h-3 w-3" /> },
+  { name: "list_media", desc: "استرجاع الوسائط السابقة", icon: <ListIcon className="h-3 w-3" /> },
+];
+
+export function ServerConnection() {
+  const [mcpUrl, setMcpUrl] = useState<string>("");
+  const [copied, setCopied] = useState<string | null>(null);
+  const [authRequired, setAuthRequired] = useState(false);
+  const [authToken, setAuthToken] = useState("");
+
+  useEffect(() => {
+    // استخراج الرابط المطلق من المتصفح
+    if (typeof window !== "undefined") {
+      setMcpUrl(`${window.location.origin}/mcp`);
+    }
+    // فحص authRequired من health
+    fetch("/api/health", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d: HealthState) => setAuthRequired(Boolean(d?.authRequired)))
+      .catch(() => {});
+  }, []);
+
+  function buildConfig(client: "chatgpt" | "claude" | "cursor"): string {
+    const base: any = {
+      mcpServers: {
+        "media-generator": {
+          url: mcpUrl || "<MCP_URL>",
+        },
+      },
+    };
+    if (authRequired && authToken) {
+      base.mcpServers["media-generator"].headers = {
+        Authorization: `Bearer ${authToken}`,
+      };
+    }
+    if (client === "claude") {
+      base.mcpServers["media-generator"].type = "http";
+    }
+    return JSON.stringify(base, null, 2);
+  }
+
+  async function copy(text: string, key: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(key);
+      setTimeout(() => setCopied(null), 1500);
+    } catch {
+      // ignore
+    }
+  }
+
+  return (
+    <Card className="lg:col-span-1 flex flex-col">
+      <CardHeader className="pb-4">
+        <CardTitle className="text-lg">ربط السيرفر</CardTitle>
+        <CardDescription className="text-xs mt-1">
+          إعدادات جاهزة للنسخ لأي عميل MCP
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4 flex-1">
+        {/* حقل MCP URL */}
+        <div className="space-y-1">
+          <label className="text-xs font-medium">رابط خادم MCP</label>
+          <div className="flex gap-2">
+            <Input
+              value={mcpUrl}
+              readOnly
+              dir="ltr"
+              className="font-mono text-xs"
+              aria-label="رابط خادم MCP"
+            />
+            <Button
+              variant="outline"
+              size="icon"
+              onClick={() => copy(mcpUrl, "url")}
+              title="نسخ الرابط"
+              aria-label="نسخ الرابط"
+            >
+              {copied === "url" ? (
+                <ClipboardCheck className="h-4 w-4 text-emerald-600" />
+              ) : (
+                <Copy className="h-4 w-4" />
+              )}
+            </Button>
+          </div>
+        </div>
+
+        {/* توكن المصادقة إن لزم */}
+        {authRequired && (
+          <div className="space-y-1">
+            <label className="text-xs font-medium">توكن المصادقة (Bearer)</label>
+            <Input
+              value={authToken}
+              onChange={(e) => setAuthToken(e.target.value)}
+              placeholder="ضع MCP_ACCESS_TOKEN هنا"
+              dir="ltr"
+              type="password"
+            />
+            <p className="text-[10px] text-muted-foreground">
+              سيُضاف كـ Authorization: Bearer &lt;token&gt; في إعدادات العميل
+            </p>
+          </div>
+        )}
+
+        {/* تبويبات JSON */}
+        <Tabs defaultValue="chatgpt" className="w-full">
+          <TabsList className="grid w-full grid-cols-3">
+            <TabsTrigger value="chatgpt" className="text-xs">ChatGPT</TabsTrigger>
+            <TabsTrigger value="claude" className="text-xs">Claude Desktop</TabsTrigger>
+            <TabsTrigger value="cursor" className="text-xs">Cursor</TabsTrigger>
+          </TabsList>
+          <TabsContent value="chatgpt" className="space-y-2">
+            <pre className="rounded-md border bg-muted/30 p-3 text-[10px] font-mono overflow-x-auto scroll-thin max-h-48" dir="ltr">
+              {buildConfig("chatgpt")}
+            </pre>
+            <Button variant="outline" size="sm" className="w-full text-xs" onClick={() => copy(buildConfig("chatgpt"), "chatgpt")}>
+              {copied === "chatgpt" ? <ClipboardCheck className="h-3 w-3 text-emerald-600" /> : <Copy className="h-3 w-3" />}
+              نسخ الإعداد
+            </Button>
+            <p className="text-[10px] text-muted-foreground">
+              في ChatGPT: Settings ← Connectors ← Create ← Custom MCP server، وضع الرابط في «Server URL».
+            </p>
+          </TabsContent>
+          <TabsContent value="claude" className="space-y-2">
+            <pre className="rounded-md border bg-muted/30 p-3 text-[10px] font-mono overflow-x-auto scroll-thin max-h-48" dir="ltr">
+              {buildConfig("claude")}
+            </pre>
+            <Button variant="outline" size="sm" className="w-full text-xs" onClick={() => copy(buildConfig("claude"), "claude")}>
+              {copied === "claude" ? <ClipboardCheck className="h-3 w-3 text-emerald-600" /> : <Copy className="h-3 w-3" />}
+              نسخ الإعداد
+            </Button>
+            <p className="text-[10px] text-muted-foreground">
+              ضع هذا في ملف claude_desktop_config.json ثم أعد تشغيل Claude Desktop.
+            </p>
+          </TabsContent>
+          <TabsContent value="cursor" className="space-y-2">
+            <pre className="rounded-md border bg-muted/30 p-3 text-[10px] font-mono overflow-x-auto scroll-thin max-h-48" dir="ltr">
+              {buildConfig("cursor")}
+            </pre>
+            <Button variant="outline" size="sm" className="w-full text-xs" onClick={() => copy(buildConfig("cursor"), "cursor")}>
+              {copied === "cursor" ? <ClipboardCheck className="h-3 w-3 text-emerald-600" /> : <Copy className="h-3 w-3" />}
+              نسخ الإعداد
+            </Button>
+            <p className="text-[10px] text-muted-foreground">
+              ضع هذا في ملف .cursor/mcp.json (أو Windsurf / Cline بنفس الصيغة).
+            </p>
+          </TabsContent>
+        </Tabs>
+
+        {/* رقائق الأدوات */}
+        <div className="space-y-2">
+          <label className="text-xs font-medium">الأدوات الخمس</label>
+          <div className="flex flex-wrap gap-2">
+            {TOOLS.map((t) => (
+              <div
+                key={t.name}
+                className="inline-flex items-center gap-1 rounded-full border bg-muted/30 px-3 py-1 text-[10px]"
+                title={t.desc}
+              >
+                {t.icon}
+                <span className="font-mono" dir="ltr">{t.name}</span>
+                <span className="text-muted-foreground">— {t.desc}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* ملاحظة كهرمانية */}
+        <div className="rounded-md bg-amber-50 border border-amber-200 p-3 text-xs text-amber-800 dark:bg-amber-950/30 dark:border-amber-900 dark:text-amber-200 leading-relaxed">
+          الفيديو يحتاج دقائق: يعيد السيرفر task_id فورًا، ويتابَع تلقائيًا بـ get_task كل 10 ثوانٍ — وعند اكتمال المهمة يُعرض الرابط في الدردشة ويتوقف. أثناء الانتظار يُبَث تقدم حي (Progress notifications) حتى لا تنقطع العملية.
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
