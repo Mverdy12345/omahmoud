@@ -102,10 +102,11 @@ turso db tokens create omahmoud
 2. على [vercel.com](https://vercel.com): **Add New** ← **Project** ← اختر المستودع.
 3. **Framework Preset**: Next.js (يُكتشف تلقائيًا).
 4. **Environment Variables** (Settings ← Environment Variables):
-   - `TURSO_DATABASE_URL`
-   - `TURSO_AUTH_TOKEN`
-   - `MERGER_API_BASE` = `https://<your-project>.vercel.app` (نفس عنوان التطبيق)
-   - (اختياري) `MCP_ACCESS_TOKEN`
+   - `TURSO_DATABASE_URL` = `libsql://omahmoud-mverdy.aws-us-east-1.turso.io`
+   - `TURSO_AUTH_TOKEN` = (توكن Turso الذي أنشأته)
+   - `MERGER_API_BASE` = `https://<your-project>.vercel.app` (نفس عنوان التطبيق بعد النشر — حدّثه بعد أول deploy)
+   - `DEFAULT_KIE_KEY` = مفتاح kie.ai الافتراضي (يُزرع في القاعدة تلقائيًا عند أول تهيئة) — أو اتركه فارغًا وأضف المفتاح من الواجهة
+   - (اختياري) `MCP_ACCESS_TOKEN` — لحماية `/mcp` بـ Bearer token
 5. **Deploy**.
 6. بعد النشر، تحقق من `https://<your-project>.vercel.app/api/health` — يجب أن يرجع `ok: true`.
 
