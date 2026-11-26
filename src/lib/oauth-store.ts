@@ -216,6 +216,21 @@ export async function revokeAllClientTokens(clientId: string): Promise<void> {
   await db.execute({ sql: "DELETE FROM oauth_tokens WHERE client_id = ?", args: [clientId] });
 }
 
+/**
+ * إبطال توكن واحد (access أو refresh) بالقيمة الخام.
+ * يُستخدم في POST /oauth/revoke (RFC 7009).
+ * يعيد عدد الصفوف المحذوفة (0 = لم يُعثر عليه، >0 = أُبطل).
+ */
+export async function revokeToken(rawToken: string): Promise<number> {
+  const db = getDb();
+  const tokenHash = sha256Hex(rawToken);
+  const r = await db.execute({
+    sql: "DELETE FROM oauth_tokens WHERE token_hash = ?",
+    args: [tokenHash],
+  });
+  return Number(r.rowsAffected ?? 0);
+}
+
 // ============ Rate Limiting لتسجيل الدخول ============
 
 /** تسجيل محاولة تسجيل دخول (نجاح أو فشل) */

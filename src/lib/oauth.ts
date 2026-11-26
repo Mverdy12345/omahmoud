@@ -168,16 +168,18 @@ export function buildAuthorizationServerMetadata(issuer: string) {
     authorization_endpoint: `${issuer}/oauth/authorize`,
     token_endpoint: `${issuer}/oauth/token`,
     registration_endpoint: `${issuer}/oauth/register`,
-    revocation_endpoint: `${issuer}/oauth/token`,
+    revocation_endpoint: `${issuer}/oauth/revoke`,
     response_types_supported: ["code"],
     grant_types_supported: ["authorization_code", "refresh_token"],
     code_challenge_methods_supported: ["S256"],
     token_endpoint_auth_methods_supported: ["none", "client_secret_post"],
+    revocation_endpoint_auth_methods_supported: ["none", "client_secret_post"],
     response_modes_supported: ["query"],
     scopes_supported: ["mcp:tools"],
     service_documentation: `${issuer}/api/health`,
     code_challenge_methods_required: ["S256"],
     require_pushed_authorization_requests: false,
+    introspection_endpoint: `${issuer}/oauth/revoke`,
   };
 }
 
@@ -200,8 +202,59 @@ export function isValidRedirectUri(uri: string): boolean {
   }
 }
 
-/** هل redirect_uri ضمن القائمة المسجّلة؟ (exact match فقط) */
+/**
+ * نطاقات redirect_uri المسموح بها مسبقًا (ChatGPT + Claude connectors).
+ * هذه نطاقات الـconnector الرسمية — تُقبل دائمًا حتى لو لم تُسجّل صراحةً.
+ */
+export const ALLOWED_REDIRECT_ORIGIN_PREFIXES = [
+  "https://chatgpt.com/",
+  "https://claude.ai/",
+];
+
+/** هل redirect_uri من نطاق connector رسمي (ChatGPT/Claude)؟ */
+export function isConnectorRedirectUri(uri: string): boolean {
+  if (!isValidRedirectUri(uri)) return false;
+  return ALLOWED_REDIRECT_ORIGIN_PREFIXES.some((p) => uri.startsWith(p));
+}
+
+/**
+ * هل redirect_uri ضمن القائمة المسجّلة أو من نطاق connector رسمي؟
+ * - exact match للمسجّلة
+ * - prefix match لـchatgpt.com/claude.ai (شامل مسارات callback الديناميكية)
+ */
 export function isRedirectUriRegistered(uri: string, registered: string[]): boolean {
   if (!isValidRedirectUri(uri)) return false;
+  if (isConnectorRedirectUri(uri)) return true;
   return registered.some((r) => timingSafeEqualString(r, uri));
+}
+
+// ============ CORS ============
+
+/** رؤوس CORS القياسية لكل مسارات OAuth و .well-known */
+export const CORS_HEADERS: Record<string, string> = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Authorization, Content-Type, MCP-Protocol-Version",
+  "Access-Control-Max-Age": "86400",
+};
+
+/** إضافة رؤوس CORS إلى استجابة موجودة */
+export function withCors<T extends Response>(resp: T): T {
+  for (const [k, v] of Object.entries(CORS_HEADERS)) {
+    resp.headers.set(k, v);
+  }
+  return resp;
+}
+
+/** استجابة preflight جاهزة (204 No Content) */
+export function corsPreflightResponse(): Response {
+  return new Response(null, { status: 204, headers: CORS_HEADERS });
+}
+
+/** تحويل تاريخ ISO إلى Unix seconds (number) — لميتاداتا RFC 7591 */
+export function isoToUnixSeconds(iso: string): number {
+  if (!iso) return 0;
+  const t = new Date(iso).getTime();
+  if (isNaN(t)) return 0;
+  return Math.floor(t / 1000);
 }

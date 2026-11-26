@@ -12,6 +12,8 @@ import {
   timingSafeEqualString,
   verifyPkceS256,
   generateOpaqueToken,
+  withCors,
+  corsPreflightResponse,
 } from "@/lib/oauth";
 
 /**
@@ -20,11 +22,13 @@ import {
  *  - grant_type=authorization_code: تبادل كود تفويض مقابل access+refresh tokens
  *  - grant_type=refresh_token: تجديد access token باستخدام refresh token
  *
- * التحقق:
- *  - code_verifier ضد code_challenge المخزّن (PKCE S256)
- *  - client_id موجود ومسجّل
- *  - client_secret (إن كان العميل سريًا) بمقارنة زمنية ثابتة
- *  - التوكنات تُخزَّن مُجزّأة (SHA-256) في القاعدة
+ * المتطلبات:
+ *  - Content-Type: application/x-www-form-urlencoded
+ *  - token_type: "Bearer" في الاستجابة
+ *  - expires_in: JSON number (ثوانٍ)
+ *  - Cache-Control: no-store
+ *
+ * CORS: مفتوح + OPTIONS preflight.
  */
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -38,6 +42,10 @@ interface TokenForm {
   client_secret?: string;
   refresh_token?: string;
   scope?: string;
+}
+
+export async function OPTIONS() {
+  return corsPreflightResponse();
 }
 
 export async function POST(req: NextRequest) {
@@ -137,13 +145,15 @@ async function handleAuthorizationCodeGrant(f: TokenForm, clientId: string): Pro
   await insertAccessToken({ token: accessTokenRaw, client_id: clientId, scope });
   await insertRefreshToken({ token: refreshTokenRaw, client_id: clientId, scope });
 
-  return NextResponse.json({
-    access_token: accessTokenRaw,
-    token_type: "Bearer",
-    expires_in: 3600,
-    refresh_token: refreshTokenRaw,
-    scope,
-  }, { status: 200, headers: { "Cache-Control": "no-store", "Pragma": "no-cache" } });
+  return withCors(
+    NextResponse.json({
+      access_token: accessTokenRaw,
+      token_type: "Bearer",
+      expires_in: 3600,
+      refresh_token: refreshTokenRaw,
+      scope,
+    }, { status: 200, headers: { "Cache-Control": "no-store", "Pragma": "no-cache" } })
+  );
 }
 
 /** تجديد access token باستخدام refresh token */
@@ -170,18 +180,22 @@ async function handleRefreshTokenGrant(f: TokenForm, clientId: string): Promise<
   await insertAccessToken({ token: accessTokenRaw, client_id: clientId, scope });
   await insertRefreshToken({ token: refreshTokenRaw, client_id: clientId, scope });
 
-  return NextResponse.json({
-    access_token: accessTokenRaw,
-    token_type: "Bearer",
-    expires_in: 3600,
-    refresh_token: refreshTokenRaw,
-    scope,
-  }, { status: 200, headers: { "Cache-Control": "no-store", "Pragma": "no-cache" } });
+  return withCors(
+    NextResponse.json({
+      access_token: accessTokenRaw,
+      token_type: "Bearer",
+      expires_in: 3600,
+      refresh_token: refreshTokenRaw,
+      scope,
+    }, { status: 200, headers: { "Cache-Control": "no-store", "Pragma": "no-cache" } })
+  );
 }
 
-function tokenError(error: string, desc: string, status: number): Response {
-  return NextResponse.json(
-    { error, error_description: desc },
-    { status, headers: { "Cache-Control": "no-store", "Pragma": "no-cache" } }
+function tokenError(error: string, desc: string, status: number): NextResponse {
+  return withCors(
+    NextResponse.json(
+      { error, error_description: desc },
+      { status, headers: { "Cache-Control": "no-store", "Pragma": "no-cache" } }
+    )
   );
 }

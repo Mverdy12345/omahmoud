@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { getClientIp, isRedirectUriRegistered } from "@/lib/oauth";
+import { getClientIp, isRedirectUriRegistered, withCors, corsPreflightResponse } from "@/lib/oauth";
 import { getClient, insertAuthCode, recordLoginAttempt, isLoginBlocked } from "@/lib/oauth-store";
 import { ensureSchema } from "@/lib/turso";
 import { generateAuthCode } from "@/lib/oauth";
@@ -21,6 +21,10 @@ import { generateAuthCode } from "@/lib/oauth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+export async function OPTIONS() {
+  return corsPreflightResponse();
+}
 
 function errRedirect(redirectUri: string, state: string | null, error: string, desc: string): Response {
   const u = new URL(redirectUri);
