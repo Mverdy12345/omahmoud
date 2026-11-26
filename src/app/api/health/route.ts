@@ -22,6 +22,8 @@ export async function GET() {
   const tursoOk = await dbHealthy();
   const merger = await mergerHealth();
 
+  const oauthEnabled = Boolean(process.env.OWNER_PASSWORD);
+
   return NextResponse.json(
     {
       ok: tursoOk,
@@ -29,7 +31,16 @@ export async function GET() {
       mcpEndpoint: "/mcp",
       models: listModelsForHealth(),
       merger: { base: merger.base, healthy: merger.healthy },
-      authRequired: Boolean(process.env.MCP_ACCESS_TOKEN),
+      authRequired: true, // /mcp يتطلب مصادقة دائمًا الآن (OAuth أو Bearer)
+      oauth: {
+        enabled: oauthEnabled,
+        protectedResourceMetadata: "/.well-known/oauth-protected-resource",
+        authorizationServerMetadata: "/.well-known/oauth-authorization-server",
+        registerEndpoint: "/oauth/register",
+        authorizeEndpoint: "/oauth/authorize",
+        tokenEndpoint: "/oauth/token",
+      },
+      bearerTokenRequired: Boolean(process.env.MCP_ACCESS_TOKEN),
     },
     {
       status: tursoOk ? 200 : 503,

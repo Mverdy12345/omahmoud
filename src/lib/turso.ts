@@ -168,6 +168,51 @@ export function ensureSchema(): Promise<void> {
         chunk BLOB NOT NULL,
         PRIMARY KEY (job_id, seq)
       )`,
+      // ============ جداول OAuth 2.1 ============
+      `CREATE TABLE IF NOT EXISTS oauth_clients (
+        id TEXT PRIMARY KEY,
+        client_id TEXT UNIQUE NOT NULL,
+        client_secret_hash TEXT,
+        redirect_uris_json TEXT NOT NULL DEFAULT '[]',
+        client_name TEXT DEFAULT '',
+        grant_types_json TEXT DEFAULT '["authorization_code","refresh_token"]',
+        token_endpoint_auth_method TEXT DEFAULT 'none',
+        scope TEXT DEFAULT '',
+        created_at TEXT DEFAULT (datetime('now'))
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_oauth_clients_cid ON oauth_clients(client_id)`,
+      `CREATE TABLE IF NOT EXISTS oauth_auth_codes (
+        id TEXT PRIMARY KEY,
+        code_hash TEXT UNIQUE NOT NULL,
+        client_id TEXT NOT NULL,
+        redirect_uri TEXT NOT NULL,
+        scope TEXT DEFAULT '',
+        code_challenge TEXT NOT NULL,
+        code_challenge_method TEXT DEFAULT 'S256',
+        user_id TEXT DEFAULT 'owner',
+        expires_at TEXT NOT NULL,
+        created_at TEXT DEFAULT (datetime('now'))
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_oauth_codes_hash ON oauth_auth_codes(code_hash)`,
+      `CREATE TABLE IF NOT EXISTS oauth_tokens (
+        id TEXT PRIMARY KEY,
+        token_hash TEXT UNIQUE NOT NULL,
+        token_type TEXT NOT NULL,
+        client_id TEXT NOT NULL,
+        user_id TEXT DEFAULT 'owner',
+        scope TEXT DEFAULT '',
+        expires_at TEXT NOT NULL,
+        created_at TEXT DEFAULT (datetime('now'))
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_oauth_tokens_hash ON oauth_tokens(token_hash)`,
+      `CREATE INDEX IF NOT EXISTS idx_oauth_tokens_type ON oauth_tokens(token_type)`,
+      `CREATE TABLE IF NOT EXISTS oauth_login_attempts (
+        id TEXT PRIMARY KEY,
+        ip TEXT DEFAULT '',
+        success INTEGER DEFAULT 0,
+        created_at TEXT DEFAULT (datetime('now'))
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_oauth_attempts_ip ON oauth_login_attempts(ip, created_at DESC)`,
     ];
     for (const sql of statements) {
       await db.execute(sql);

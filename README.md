@@ -106,11 +106,51 @@ turso db tokens create omahmoud
    - `TURSO_AUTH_TOKEN` = (توكن Turso الذي أنشأته)
    - `MERGER_API_BASE` = `https://<your-project>.vercel.app` (نفس عنوان التطبيق بعد النشر — حدّثه بعد أول deploy)
    - `DEFAULT_KIE_KEY` = مفتاح kie.ai الافتراضي (يُزرع في القاعدة تلقائيًا عند أول تهيئة) — أو اتركه فارغًا وأضف المفتاح من الواجهة
-   - (اختياري) `MCP_ACCESS_TOKEN` — لحماية `/mcp` بـ Bearer token
+   - `OWNER_PASSWORD` = كلمة مرور المالك لصفحة `/oauth/authorize` (إلزامي لتفعيل OAuth 2.1 — تختارها أنت)
+   - `OAUTH_ISSUER` = `https://<your-project>.vercel.app` (عنوان التطبيق المنشور — يُستنتج تلقائيًا إن لم يُضبط)
+   - (اختياري) `MCP_ACCESS_TOKEN` — Bearer token ثابت بديل، يعمل بجانب OAuth
 5. **Deploy**.
-6. بعد النشر، تحقق من `https://<your-project>.vercel.app/api/health` — يجب أن يرجع `ok: true`.
+6. بعد النشر، تحقق من `https://<your-project>.vercel.app/api/health` — يجب أن يرجع `ok: true` و `oauth.enabled: true`.
 
 > ملاحظة عن Vercel: مدة الدالة القصوى على الخطة المجانية 60 ثانية، وعلى Pro تصل 300 ثانية (مفعّلة في `vercel.json`). حجم طلب HTTP ≈ 4.5MB لذا رفع الملفات يتم بأجزاء 4MB. حجم قاعدة Turso المجانية 9GB.
+
+## مصادقة OAuth 2.1 (لربط ChatGPT/Claude Connectors)
+
+يدعم `/mcp` مصادقتين بالتوازي:
+1. **OAuth 2.1** (موصى به) — تدفق Authorization Code + PKCE (S256) مع Dynamic Client Registration وrefresh tokens.
+2. **Bearer token ثابت** (`MCP_ACCESS_TOKEN`) — الطريقة القديمة، تعمل إن وُجد.
+
+### كيف يعمل OAuth
+
+```
+ChatGPT/Claude  →  /mcp (بدون توكن)  →  401 + WWW-Authenticate
+                →  /.well-known/oauth-protected-resource  (ميتاداتا المورد)
+                →  /.well-known/oauth-authorization-server (ميتاداتا خادم التفويض)
+                →  /oauth/register  (يسجّل نفسه كعميل)
+                →  /oauth/authorize?...  (يعيد توجيه المستخدم لصفحة الدخول)
+                →  المستخدم يدخل OWNER_PASSWORD
+                →  redirect مع code
+                →  /oauth/token (تبادل code مقابل access_token + refresh_token)
+                →  /mcp (مع access_token)  →  200 ✅
+```
+
+### نقاط النهاية
+
+| المسار | الوظيفة |
+|---|---|
+| `/.well-known/oauth-protected-resource` | ميتاداتا المورد المحمي (RFC 9729) |
+| `/.well-known/oauth-authorization-server` | ميتاداتا خادم التفويض (RFC 8414) |
+| `/oauth/register` | Dynamic Client Registration (RFC 7591) |
+| `/oauth/authorize` | صفحة الدخول + إصدار كود PKCE |
+| `/oauth/token` | تبادل الكود / تجديد التوكن |
+
+### الأمان
+
+- التوكنات تُخزَّن **مُجزّأة** (SHA-256) في القاعدة — لا توكنات خام مخزّنة.
+- كلمة مرور المالك تُقارن **بمقارنة زمنية ثابتة** (timing-safe).
+- **Rate limiting**: 5 محاولات فاشلة لكل IP خلال 15 دقيقة → حظر 15 دقيقة.
+- redirect_uri يجب أن يكون **exact match** لأحد المسجّلين في `/oauth/register`.
+- PKCE (S256) إلزامي لكل تدفقات التفويض.
 
 ## توثيق API
 

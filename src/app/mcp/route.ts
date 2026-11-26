@@ -13,6 +13,8 @@ import {
   handleTool,
   type ToolHandlerArgs,
 } from "@/lib/mcp-tools";
+import { validateAccessToken } from "@/lib/oauth-store";
+import { timingSafeEqualString, getOrigin } from "@/lib/oauth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -33,21 +35,60 @@ const sessions = new Map<string, WebStandardStreamableHTTPServerTransport>();
 /**
  * مسار /mcp — خادم MCP بنقل Streamable HTTP (Web Standard).
  * POST لرسائل JSON-RPC، DELETE لإنهاء الجلسة، GET لـ SSE.
- * إن ضُبط MCP_ACCESS_TOKEN يُطلب Authorization: Bearer <token>.
+ *
+ * المصادقة (OAuth 2.1 + Bearer القديم):
+ * 1. إن وُجد OAuth access token صالح (مُتحقّق من القاعدة) → اقبل
+ * 2. إن وُجد MCP_ACCESS_TOKEN مطابق → اقبل
+ * 3. خلاف ذلك → 401 مع WWW-Authenticate تشير لميتاداتا المورد المحمي
  */
+async function authenticateRequest(
+  req: NextRequest
+): Promise<{ ok: true } | { ok: false; response: NextResponse }> {
+  const auth = req.headers.get("authorization") || "";
+  const token = auth.replace(/^Bearer\s+/i, "").trim();
+
+  if (!token) {
+    return { ok: false, response: buildUnauthorizedResponse(req) };
+  }
+
+  // 1. تحقق من OAuth access token (مُجزّأ في القاعدة)
+  try {
+    const oauthToken = await validateAccessToken(token);
+    if (oauthToken) return { ok: true };
+  } catch (err) {
+    console.error("[mcp] OAuth token validation error:", err);
+  }
+
+  // 2. تحقق من MCP_ACCESS_TOKEN القديم (مقارنة زمنية ثابتة)
+  const staticToken = process.env.MCP_ACCESS_TOKEN;
+  if (staticToken && timingSafeEqualString(token, staticToken)) {
+    return { ok: true };
+  }
+
+  // 3. كلاهما فشل
+  return { ok: false, response: buildUnauthorizedResponse(req) };
+}
+
+/** بناء استجابة 401 مع WWW-Authenticate تشير لميتاداتا المورد المحمي (RFC 9729) */
+function buildUnauthorizedResponse(req: NextRequest): NextResponse {
+  const origin = getOrigin(req.headers);
+  const resourceMetadataUrl = `${origin}/.well-known/oauth-protected-resource`;
+  return NextResponse.json(
+    { jsonrpc: "2.0", error: { code: -32001, message: "Unauthorized" }, id: null },
+    {
+      status: 401,
+      headers: {
+        "WWW-Authenticate": `Bearer resource_metadata="${resourceMetadataUrl}"`,
+        "Cache-Control": "no-store",
+      },
+    }
+  );
+}
+
 export async function POST(req: NextRequest) {
   // فحص المصادقة
-  const accessToken = process.env.MCP_ACCESS_TOKEN;
-  if (accessToken) {
-    const auth = req.headers.get("authorization") || "";
-    const token = auth.replace(/^Bearer\s+/i, "").trim();
-    if (token !== accessToken) {
-      return NextResponse.json(
-        { jsonrpc: "2.0", error: { code: -32001, message: "Unauthorized" }, id: null },
-        { status: 401 }
-      );
-    }
-  }
+  const authResult = await authenticateRequest(req);
+  if (!authResult.ok) return authResult.response;
 
   // تأكد من الجهوزية الأولية
   try {
@@ -148,17 +189,8 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  const accessToken = process.env.MCP_ACCESS_TOKEN;
-  if (accessToken) {
-    const auth = req.headers.get("authorization") || "";
-    const token = auth.replace(/^Bearer\s+/i, "").trim();
-    if (token !== accessToken) {
-      return NextResponse.json(
-        { jsonrpc: "2.0", error: { code: -32001, message: "Unauthorized" }, id: null },
-        { status: 401 }
-      );
-    }
-  }
+  const authResult = await authenticateRequest(req);
+  if (!authResult.ok) return authResult.response;
   const sessionIdHeader = req.headers.get("mcp-session-id");
   if (!sessionIdHeader) {
     return NextResponse.json(
@@ -186,17 +218,8 @@ export async function DELETE(req: NextRequest) {
 
 export async function GET(req: NextRequest) {
   // GET لـ SSE stream — نمرره للـ transport إن وُجدت جلسة
-  const accessToken = process.env.MCP_ACCESS_TOKEN;
-  if (accessToken) {
-    const auth = req.headers.get("authorization") || "";
-    const token = auth.replace(/^Bearer\s+/i, "").trim();
-    if (token !== accessToken) {
-      return NextResponse.json(
-        { jsonrpc: "2.0", error: { code: -32001, message: "Unauthorized" }, id: null },
-        { status: 401 }
-      );
-    }
-  }
+  const authResult = await authenticateRequest(req);
+  if (!authResult.ok) return authResult.response;
   const sessionIdHeader = req.headers.get("mcp-session-id");
   if (!sessionIdHeader) {
     return NextResponse.json(

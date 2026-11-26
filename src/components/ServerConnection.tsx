@@ -16,6 +16,12 @@ import { Copy, ClipboardCheck, ImageIcon, VideoIcon, GitMerge, ListIcon, SearchI
 
 interface HealthState {
   authRequired: boolean;
+  oauth?: {
+    enabled: boolean;
+    protectedResourceMetadata: string;
+    authorizationServerMetadata: string;
+  };
+  bearerTokenRequired?: boolean;
 }
 
 const TOOLS: Array<{ name: string; desc: string; icon: React.ReactNode }> = [
@@ -30,6 +36,7 @@ export function ServerConnection() {
   const [mcpUrl, setMcpUrl] = useState<string>("");
   const [copied, setCopied] = useState<string | null>(null);
   const [authRequired, setAuthRequired] = useState(false);
+  const [oauthEnabled, setOauthEnabled] = useState(false);
   const [authToken, setAuthToken] = useState("");
 
   useEffect(() => {
@@ -40,7 +47,10 @@ export function ServerConnection() {
     // فحص authRequired من health
     fetch("/api/health", { cache: "no-store" })
       .then((r) => r.json())
-      .then((d: HealthState) => setAuthRequired(Boolean(d?.authRequired)))
+      .then((d: HealthState) => {
+        setAuthRequired(Boolean(d?.authRequired));
+        setOauthEnabled(Boolean(d?.oauth?.enabled));
+      })
       .catch(() => {});
   }, []);
 
@@ -110,7 +120,7 @@ export function ServerConnection() {
         </div>
 
         {/* توكن المصادقة إن لزم */}
-        {authRequired && (
+        {authRequired && !oauthEnabled && (
           <div className="space-y-1">
             <label className="text-xs font-medium">توكن المصادقة (Bearer)</label>
             <Input
@@ -123,6 +133,20 @@ export function ServerConnection() {
             <p className="text-[10px] text-muted-foreground">
               سيُضاف كـ Authorization: Bearer &lt;token&gt; في إعدادات العميل
             </p>
+          </div>
+        )}
+
+        {/* رسالة OAuth */}
+        {oauthEnabled && (
+          <div className="rounded-md bg-emerald-50 border border-emerald-200 p-3 text-xs text-emerald-800 dark:bg-emerald-950/30 dark:border-emerald-900 dark:text-emerald-200 leading-relaxed">
+            <strong>OAuth 2.1 مفعّل.</strong> ChatGPT وClaude Connectors يكتشفون مسارات OAuth تلقائيًا:
+            <span className="block mt-1 font-mono text-[10px]" dir="ltr">
+              /.well-known/oauth-authorization-server
+            </span>
+            <span className="block font-mono text-[10px]" dir="ltr">
+              /.well-known/oauth-protected-resource
+            </span>
+            عند إضافة connector، سيُعاد توجيهك لصفحة تسجيل دخول كلمة مرور المالك.
           </div>
         )}
 
