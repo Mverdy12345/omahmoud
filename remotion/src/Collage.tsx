@@ -303,13 +303,17 @@ const PRIORITY: ObjKind[] = ["wallet", "passport", "ticket", "plane", "pin", "ba
 
 const KINDS: ObjKind[] = ["ticket", "bag", "plane", "pin", "arrow", "passport", "stamp"];
 
-/** أهم كلمة معنى في المشهد + نوعها */
-function heroWord(words: Word[]): { word: string; start: number; kind: ObjKind; rank: number } | null {
+/** أهم كلمة معنى في المشهد + نوعها (مع تجنّب نوع معيّن) */
+function heroWord(
+  words: Word[],
+  avoid?: ObjKind | null
+): { word: string; start: number; kind: ObjKind; rank: number } | null {
   const clean = (w: string) => w.replace(/[؟!.,،؛:«»"()]/g, "").trim();
   let best: { word: string; start: number; kind: ObjKind; rank: number } | null = null;
   for (const w of words) {
     const kind = semanticFor(w.word);
     if (!kind) continue;
+    if (avoid && kind === avoid) continue;
     const rank = PRIORITY.indexOf(kind);
     if (rank < 0) continue;
     if (!best || rank < best.rank) best = { word: clean(w.word), start: w.start, kind, rank };
@@ -317,44 +321,37 @@ function heroWord(words: Word[]): { word: string; start: number; kind: ObjKind; 
   return best;
 }
 
-/** أنواع العناصر لكل مشهد بالترتيب — ممنوع نفس العنصر في مشهدين ورا بعض */
-function heroKindsFor(sections: ScriptSection[], groups: CaptionGroup[]): Record<string, ObjKind> {
-  const out: Record<string, ObjKind> = {};
+/** اختيار العنصر لكل مشهد بالترتيب: الكلمة ونوعها مع بعض، ومفيش تكرار للنوع في مشهدين ورا بعض */
+function heroPicks(
+  sections: ScriptSection[],
+  groups: CaptionGroup[]
+): Record<string, { word: string; start: number; kind: ObjKind }> {
+  const out: Record<string, { word: string; start: number; kind: ObjKind }> = {};
   let prev: ObjKind | null = null;
   for (const sc of sections) {
     const ws: Word[] = groups
       .filter((g) => g.section === sc.name)
       .reduce<Word[]>((acc, g) => acc.concat(g.words), []);
-    const ranked = ws
-      .map((w) => ({ w, kind: semanticFor(w.word) }))
-      .filter((x) => x.kind)
-      .sort((a, b) => PRIORITY.indexOf(a.kind as ObjKind) - PRIORITY.indexOf(b.kind as ObjKind));
-    let pick: ObjKind | null = null;
-    for (const r of ranked) {
-      if (r.kind !== prev) {
-        pick = r.kind as ObjKind;
-        break;
-      }
-    }
-    if (!pick) pick = prev ? (prev === "pin" ? "plane" : "pin") : "pin";
-    out[sc.name] = pick;
-    prev = pick;
+    const pick = heroWord(ws, prev);
+    const chosen = pick
+      ? { word: pick.word, start: pick.start, kind: pick.kind }
+      : { word: "", start: sc.start + 0.1, kind: (prev === "pin" ? "plane" : "pin") as ObjKind };
+    out[sc.name] = chosen;
+    prev = chosen.kind;
   }
   return out;
 }
 
 function buildPieces(
   scene: ScriptSection,
-  words: Word[],
+  pick: { word: string; start: number; kind: ObjKind },
   seed: number,
-  slot: { x: number; y: number; w: number; h: number } = HERO_SLOTS[0],
-  forcedKind?: ObjKind
+  slot: { x: number; y: number; w: number; h: number } = HERO_SLOTS[0]
 ): Piece[] {
   const rand = rng(seed);
-  const best = heroWord(words);
-  const kind: ObjKind = forcedKind || (best ? best.kind : "pin");
-  const label = best ? best.word : "";
-  const at = best ? Math.min(best.start, scene.start - 0.15) : scene.start + 0.1;
+  const label = pick.word;
+  const kind = pick.kind;
+  const at = pick.start ? Math.min(pick.start, scene.start - 0.15) : scene.start + 0.1;
   return [
     {
       key: `${scene.name}-hero`,
@@ -441,7 +438,7 @@ export const PaperStage: React.FC<{
   const t = frame / fps;
 
   const visible = sections.filter((s) => t >= s.start - 0.35 && t <= s.end + 0.2);
-  const heroKinds = heroKindsFor(sections, groups);
+  const picks = heroPicks(sections, groups);
 
   return (
     <AbsoluteFill>
@@ -455,7 +452,7 @@ export const PaperStage: React.FC<{
         const isTextCardScene =
           scene.name === "hook" || scene.name === "cta" || idx === visible.length - 1;
         const slot = isTextCardScene ? HERO_SLOT_UPPER : HERO_SLOTS[idx % HERO_SLOTS.length];
-        const pieces = buildPieces(scene, words, seed, slot, heroKinds[scene.name]);
+        const pieces = buildPieces(scene, picks[scene.name], seed, slot);
         // خريطة حقيقية لو المشهد فيه اسم بلد، وإلا شكل ساحلي بديل
         const named = countryFor(scene.text);
         // بلد حقيقي لكل مشهد: المذكور، وإلا بلد من قائمة السفر بالترتيب
