@@ -55,7 +55,9 @@ type Piece = {
 const STOP = [
   "من", "في", "على", "عشان", "اللي", "لما", "مش", "ما", "إن", "ان", "هو", "هي",
   "ده", "دي", "بقى", "كمان", "أو", "او", "ثم", "كل", "بعد", "قبل", "زي", "مع",
-  "لو", "إنك", "انك", "اللي", "بس", "غير", "أول", "تاني", "تالتة", "حاجة",
+  "لو", "إنك", "انك", "اللي", "بس", "غير", "حاجة",
+  "أول", "تاني", "تالت", "تالتة", "ثاني", "ثانية", "ثالث", "ثالثة", "رابع",
+  "رابعة", "خامس", "خامسة", "أولى", "الأولى",
 ];
 
 function rng(seed: number): () => number {
@@ -93,12 +95,12 @@ function labelFor(words: Word[], at: number, fallback: string, used: string[]): 
   const good = words
     .map((w) => ({ ...w, word: clean(w.word) }))
     .filter((w) => w.word.length >= 4 && STOP.indexOf(w.word) < 0);
-  if (!good.length) return clean(fallback).slice(0, 16);
+  if (!good.length) return "";
   const sorted = good.slice().sort((a, b) => Math.abs(a.start - at) - Math.abs(b.start - at));
   for (const cand of sorted) {
     if (used.indexOf(cand.word) < 0) return cand.word.slice(0, 16);
   }
-  return sorted[0].word.slice(0, 16);
+  return "";
 }
 
 /** أشكال سواحل مختلفة — خريطة كل مشهد بشكل مختلف */
@@ -220,7 +222,7 @@ const KINDS: ObjKind[] = ["ticket", "bag", "plane", "pin", "arrow", "passport", 
 function buildPieces(scene: ScriptSection, words: Word[], seed: number): Piece[] {
   const rand = rng(seed);
   const dur = Math.max(0.8, scene.end - scene.start);
-  const n = Math.min(4, Math.max(2, Math.round(dur / 1.5)));
+  const n = Math.min(4, Math.max(3, Math.round(dur / 1.4)));
   const used: string[] = [];
   const order = [0, 1, 2, 3, 4];
   for (let k = order.length - 1; k > 0; k--) {
@@ -232,11 +234,13 @@ function buildPieces(scene: ScriptSection, words: Word[], seed: number): Piece[]
   const out: Piece[] = [];
   for (let i = 0; i < n; i++) {
     // كل عناصر المشهد تدخل في أول ~1.5 ثانية بترتيب الكلام، وتفضل ثابتة
-    const step = Math.min(0.55, Math.max(0.28, (dur * 0.35) / n));
-    const at = scene.start + 0.25 + i * step;
+    const step = Math.min(0.5, Math.max(0.26, (dur * 0.3) / n));
+    const at = scene.start + 0.02 + i * step;
     const label = labelFor(words, at, scene.text, used);
-    used.push(label);
-    const kind = KINDS[Math.floor(rand() * KINDS.length)];
+    if (label) used.push(label);
+    const kind = label
+      ? KINDS[Math.floor(rand() * KINDS.length)]
+      : (["pin", "arrow", "stamp"] as ObjKind[])[Math.floor(rand() * 3)];
     const slot = SLOTS[order[i % SLOTS.length]];
     out.push({
       key: `${scene.name}-el${i}`,
@@ -287,6 +291,7 @@ const PieceView: React.FC<{ piece: Piece; t: number; frame: number; fps: number 
       }}
     >
       <ObjectView kind={piece.kind} size={Math.min(piece.w, piece.h) * 0.72} />
+      {piece.label ? (
       <div
         dir="rtl"
         style={{
@@ -307,6 +312,7 @@ const PieceView: React.FC<{ piece: Piece; t: number; frame: number; fps: number 
       >
         {piece.label}
       </div>
+      ) : null}
     </div>
   );
 };
@@ -371,7 +377,13 @@ export const PaperStage: React.FC<{
                 boxShadow: "0 26px 50px rgba(58,40,16,0.30)",
               }}
             >
-              <svg width={plateW} height={plateH} viewBox="0 0 600 520" style={{ position: "absolute", inset: 0 }}>
+              <svg
+                width={plateW}
+                height={plateH}
+                viewBox="0 0 600 520"
+                preserveAspectRatio="xMidYMid meet"
+                style={{ position: "absolute", inset: 0 }}
+              >
                 <path d={coast} fill="#e3d2ad" stroke="#6f5734" strokeWidth="5" opacity="0.95" />
                 <path d={coast} fill="none" stroke="#4a3a20" strokeWidth="2" opacity="0.35" transform="translate(12,10)" />
                 <g fill="#b99f78" opacity="0.55">
