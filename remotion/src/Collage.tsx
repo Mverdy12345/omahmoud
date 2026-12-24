@@ -275,21 +275,13 @@ const PaperBackground: React.FC = () => (
   </AbsoluteFill>
 );
 
-/** فتحات جاهزة جوّه الإطار — مفيش قطعة بتخرج بره */
-const SLOTS = [
-  { x: 66, y: 330, w: 410, h: 400 },
-  { x: 600, y: 312, w: 410, h: 400 },
-  { x: 96, y: 800, w: 410, h: 400 },
-  { x: 596, y: 792, w: 410, h: 400 },
-  { x: 336, y: 556, w: 410, h: 392 },
-];
+/** مكان القطعة البطلة: كبيرة ومربوطة بالكلمة، ومش بتخرج بره الورقة */
+const HERO_SLOT = { x: 150, y: 470, w: 780, h: 770 };
+/** مشاهد كارت النص (هوك/CTA): القطعة فوق الكارت */
+const HERO_SLOT_UPPER = { x: 150, y: 250, w: 780, h: 540 };
 
-/** فتحات علوية لمشاهد الهوك والـCTA — كارت النص بيغطي النص التحتاني */
-const UPPER_SLOTS = [
-  { x: 66, y: 300, w: 400, h: 330 },
-  { x: 600, y: 288, w: 400, h: 330 },
-  { x: 336, y: 470, w: 410, h: 300 },
-];
+/** العنصر الأهم في الجملة: الأسماء قبل الأفعال */
+const PRIORITY: ObjKind[] = ["wallet", "passport", "ticket", "plane", "pin", "bag", "stamp", "arrow"];
 
 const KINDS: ObjKind[] = ["ticket", "bag", "plane", "pin", "arrow", "passport", "stamp"];
 
@@ -297,61 +289,41 @@ function buildPieces(
   scene: ScriptSection,
   words: Word[],
   seed: number,
-  slots: { x: number; y: number; w: number; h: number }[] = SLOTS
+  slot: { x: number; y: number; w: number; h: number } = HERO_SLOT
 ): Piece[] {
   const rand = rng(seed);
   const clean = (w: string) => w.replace(/[؟!.,،؛:«»"()]/g, "").trim();
 
-  // كل عنصر مربوط بمعنى الكلمة اللي بتتقال في اللحظة دي
-  const hits: { word: string; start: number; kind: ObjKind }[] = [];
-  const seenKinds: ObjKind[] = [];
+  // عنصر واحد بس في المشهد: أهم كلمة معنى اتقالت فيه
+  let best: { word: string; start: number; kind: ObjKind; rank: number } | null = null;
   for (const w of words) {
     const kind = semanticFor(w.word);
     if (!kind) continue;
-    if (seenKinds.indexOf(kind) >= 0) continue;
-    seenKinds.push(kind);
-    hits.push({ word: clean(w.word), start: w.start, kind });
-    if (hits.length >= 4) break;
+    const rank = PRIORITY.indexOf(kind);
+    if (rank < 0) continue;
+    if (!best || rank < best.rank) {
+      best = { word: clean(w.word), start: w.start, kind, rank };
+    }
   }
 
-  // مشهد مفيهوش ولا كلمة معنى: عناصر السفر الأساسية من غير كارت (مش ديكور عشوائي)
-  if (!hits.length) {
-    hits.push({ word: "", start: scene.start + 0.15, kind: "plane" });
-    hits.push({ word: "", start: scene.start + 0.5, kind: "pin" });
-  }
+  const kind: ObjKind = best ? best.kind : "pin";
+  const label = best ? best.word : "";
+  const at = best ? Math.min(best.start, scene.start - 0.15) : scene.start + 0.1;
 
-  const order = slots.map((_, i) => i);
-  for (let k = order.length - 1; k > 0; k--) {
-    const j = Math.floor(rand() * (k + 1));
-    const tmp = order[k];
-    order[k] = order[j];
-    order[j] = tmp;
-  }
-
-  // اتجاهات دخول متنوعة من غير تكرار جوه المشهد
-  const dirs = [0, 90, 180, 270];
-  for (let k = dirs.length - 1; k > 0; k--) {
-    const j = Math.floor(rand() * (k + 1));
-    const tmp = dirs[k];
-    dirs[k] = dirs[j];
-    dirs[j] = tmp;
-  }
-
-  return hits.map((h, i) => {
-    const slot = slots[order[i % slots.length]];
-    return {
-      key: `${scene.name}-el${i}`,
-      label: h.word,
-      kind: h.kind,
+  return [
+    {
+      key: `${scene.name}-hero`,
+      label,
+      kind,
       x: slot.x,
       y: slot.y,
       w: slot.w,
       h: slot.h,
-      rot: -5 + rand() * 10,
-      at: i === 0 ? Math.min(h.start, scene.start - 0.3) : h.start,
-      dir: dirs[i % dirs.length] + (rand() * 18 - 9),
-    };
-  });
+      rot: -4 + rand() * 8,
+      at,
+      dir: [0, 90, 180, 270][Math.floor(rand() * 4)] + (rand() * 14 - 7),
+    },
+  ];
 }
 
 const PieceView: React.FC<{ piece: Piece; t: number; frame: number; fps: number }> = ({
@@ -363,10 +335,11 @@ const PieceView: React.FC<{ piece: Piece; t: number; frame: number; fps: number 
   const localFrame = frame - Math.round(piece.at * fps);
   const enter = spring({ frame: localFrame, fps, config: { damping: 26, mass: 0.6, stiffness: 150 } });
   const rad = (piece.dir * Math.PI) / 180;
-  const dx = (1 - enter) * 520 * Math.cos(rad);
-  const dy = (1 - enter) * 520 * Math.sin(rad);
-  const wobble = Math.sin(t * 1.05 + piece.x) * 0.4;
-  const rot = piece.rot + (1 - enter) * -14 + wobble;
+  const dx = (1 - enter) * 900 * Math.cos(rad);
+  const dy = (1 - enter) * 900 * Math.sin(rad);
+  const wobble = Math.sin(t * 1.05 + piece.x) * 0.5;
+  const spin = piece.dir > 135 && piece.dir < 225 ? 16 : piece.dir < 45 || piece.dir > 315 ? -16 : 11;
+  const rot = piece.rot + (1 - enter) * spin + wobble;
   const opacity = interpolate(enter, [0, 0.35], [0, 1], { extrapolateRight: "clamp" });
 
   return (
@@ -383,10 +356,10 @@ const PieceView: React.FC<{ piece: Piece; t: number; frame: number; fps: number 
         flexDirection: "column",
         alignItems: "center",
         justifyContent: "center",
-        filter: "drop-shadow(0 16px 18px rgba(58,40,16,0.42))",
+        filter: "drop-shadow(0 26px 30px rgba(58,40,16,0.5))",
       }}
     >
-      <ObjectView kind={piece.kind} size={Math.min(piece.w, piece.h) * 0.72} />
+      <ObjectView kind={piece.kind} size={Math.min(piece.w, piece.h) * 0.8} />
       {piece.label ? (
       <div
         dir="rtl"
@@ -435,7 +408,7 @@ export const PaperStage: React.FC<{
         const rand = rng(seed + 5);
         const isTextCardScene =
           scene.name === "hook" || scene.name === "cta" || idx === visible.length - 1;
-        const pieces = buildPieces(scene, words, seed, isTextCardScene ? UPPER_SLOTS : SLOTS);
+        const pieces = buildPieces(scene, words, seed, isTextCardScene ? HERO_SLOT_UPPER : HERO_SLOT);
         // خريطة حقيقية لو المشهد فيه اسم بلد، وإلا شكل ساحلي بديل
         const named = countryFor(scene.text);
         // خريطة حقيقية لكل مشهد: البلد المذكور، وإلا بلد من قائمة السفر بالترتيب
@@ -447,6 +420,14 @@ export const PaperStage: React.FC<{
           extrapolateLeft: "clamp",
           extrapolateRight: "clamp",
         });
+        // حركة كاميرا بطيئة (زوم + بان) — مفيش فريم ثابت
+        const prog = interpolate(t, [scene.start, scene.end], [0, 1], {
+          extrapolateLeft: "clamp",
+          extrapolateRight: "clamp",
+        });
+        const camScale = 1 + 0.055 * prog;
+        const camX = (scene.name.length % 2 === 0 ? 1 : -1) * 22 * prog;
+        const camY = -16 * prog;
         const draw = interpolate(
           t,
           [scene.start, scene.start + Math.max(1.2, (scene.end - scene.start) * 0.7)],
@@ -461,6 +442,12 @@ export const PaperStage: React.FC<{
 
         return (
           <AbsoluteFill key={scene.name} style={{ opacity: fadeOut }}>
+            <AbsoluteFill
+              style={{
+                transform: `scale(${camScale}) translate(${camX}px, ${camY}px)`,
+                transformOrigin: "50% 45%",
+              }}
+            >
             {/* ورقة الخريطة — شكل ساحلي مختلف لكل مشهد */}
             <div
               style={{
@@ -486,6 +473,15 @@ export const PaperStage: React.FC<{
                   <pattern id={`hatch-${scene.name}`} width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(38)">
                     <line x1="0" y1="0" x2="0" y2="9" stroke="#a98e63" strokeWidth="1.2" opacity="0.7" />
                   </pattern>
+                  <pattern id={`fiber-${scene.name}`} width="16" height="16" patternUnits="userSpaceOnUse">
+                    <rect width="16" height="16" fill="#e8d6b0" />
+                    <path d="M0 6 H16" stroke="#dcc79f" strokeWidth="1" opacity="0.55" />
+                    <path d="M6 0 V16" stroke="#f4e8cc" strokeWidth="1" opacity="0.5" />
+                    <path d="M11 2 H15" stroke="#cfb891" strokeWidth="1" opacity="0.4" />
+                  </pattern>
+                  <filter id={`cutShadow-${scene.name}`} x="-25%" y="-25%" width="150%" height="150%">
+                    <feDropShadow dx="8" dy="12" stdDeviation="8" floodColor="#3a2610" floodOpacity="0.5" />
+                  </filter>
                 </defs>
                 {/* شبكة إحداثيات ورقية */}
                 <g stroke="#bda880" strokeWidth="1" opacity="0.35">
@@ -496,12 +492,12 @@ export const PaperStage: React.FC<{
                     <line key={`v${x}`} x1={x} y1="0" x2={x} y2="520" />
                   ))}
                 </g>
-                <g transform="translate(90,10) scale(0.7)">
-                  <path d={coast} fill="#e2cfa4" stroke="none" />
+                <g transform="translate(90,10) scale(0.7)" filter={`url(#cutShadow-${scene.name})`}>
+                  <path d={coast} fill={`url(#fiber-${scene.name})`} stroke="none" />
                   <path d={coast} fill={`url(#hatch-${scene.name})`} stroke="none" />
-                  <path d={coast} fill="none" stroke="#5d4726" strokeWidth="7" strokeLinejoin="round" />
-                  <path d={coast} fill="none" stroke="#3f3117" strokeWidth="1.6" strokeLinejoin="round" opacity="0.75" />
-                  <path d={coast} fill="none" stroke="#a58a5f" strokeWidth="1.2" opacity="0.5" transform="translate(11,9)" />
+                  <path d={coast} fill="none" stroke="#5d4726" strokeWidth="5" strokeLinejoin="round" />
+                  <path d={coast} fill="none" stroke="#faf2dd" strokeWidth="2" strokeLinejoin="round" opacity="0.8" transform="translate(-3,-3)" />
+                  <path d={coast} fill="none" stroke="#a58a5f" strokeWidth="1.2" opacity="0.45" transform="translate(11,9)" />
                   <g>
                     {[
                       { x: 250, y: 236 },
@@ -540,6 +536,7 @@ export const PaperStage: React.FC<{
             {pieces.map((p) => (
               <PieceView key={p.key} piece={p} t={t} frame={frame} fps={fps} />
             ))}
+            </AbsoluteFill>
           </AbsoluteFill>
         );
       })}
