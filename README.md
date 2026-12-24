@@ -1,41 +1,41 @@
-# MCP Media Generator — مولّد الوسائط بالذكاء الاصطناعي
+# MCP Media Generator — خادم MCP لخط إنتاج الفيديو
 
-> خادم MCP (Model Context Protocol) لتوليد الصور والفيديو بالذكاء الاصطناعي ودمج المقاطع + لوحة إدارة عربية RTL.
+> خادم MCP (Model Context Protocol) يوفّر خط إنتاج فيديو كامل (موضوع ← سكريبت ← صوت ← سبتايتل ← MP4) عبر وسيط إلى endpoint الأدوات + لوحة إدارة عربية RTL + مصادقة OAuth 2.1.
 
 ## الوصف
 
 تطبيق **Next.js 16** واحد يوفّر:
 
-1. **خادم MCP** على المسار `/mcp` (Streamable HTTP) يعرض **5 أدوات**:
-   - `generate_image` — توليد صورة بـ `gpt-image-2-6/flare-text-to-image`.
-   - `generate_video` — توليد فيديو بصوت متزامن أصلي بـ `grok-imagine-video-1-5-preview`.
-   - `merge_videos` — دمج عدة مقاطع في فيديو واحد بالترتيب المطلوب.
-   - `get_task` — تتبع حالة أي مهمة (توليد أو دمج).
-   - `list_media` — استرجاع الوسائط المخزنة سابقًا.
-2. **Turso (libSQL)** عبر HTTP لتخزين المهام والمفاتيح وبيانات الدمج.
-3. **تبديل تلقائي تسلسلي للمفاتيح** عند الفشل (نفاد رصيد، مفتاح غير صالح، حد المعدل) دون توقف المهمة — نموذج الذكاء الاصطناعي لا يرى أخطاء المفاتيح أبدًا.
-4. **دمج الفيديو** عبر `ffmpeg-static` + `ffprobe-static` داخل نفس التطبيق (مسارات `/api/jobs/*`).
-5. **واجهة ويب عربية RTL** لإدارة المفاتيح ومتابعة المهام وعرض إعدادات الربط لأي عميل MCP.
+1. **خادم MCP** على المسار `/mcp` (Streamable HTTP) يعرض **أدوات خط الإنتاج الثمانية**:
+   - `make_video` — الخط الكامل: موضوع ← سكريبت ← صوت ← سبتايتل ← MP4.
+   - `generate_script` — توليد السكريبت.
+   - `generate_voice` — توليد الصوت.
+   - `generate_captions` — السبتايتل.
+   - `render_video` — الرندر.
+   - `get_task` — متابعة حالة مهمة.
+   - `list_media` — عرض الملفات الناتجة.
+   - `list_styles` — الستايلات المتاحة.
+2. **تصميم passthrough صارم**: أسماء الأدوات ومخططاتها (البارامترات/الأوصاف) تُسحب **حيًا** من endpoint خط الإنتاج عبر `tools/list` وتُخدم للعميل كما هي حرفيًا — لا مخططات مكتوبة يدويًا ولا افتراضات.
+3. **Turso (libSQL)** عبر HTTP لتخزين المهام (سجل الظل) وبيانات الدمج وOAuth.
+4. **مصادقة OAuth 2.1** + Bearer token ثابت (اختياري) — انظر قسم OAuth بالأسفل.
+5. **واجهة ويب عربية RTL** لمتابعة المهام وعرض إعدادات الربط لأي عميل MCP.
 
 ## الميزات
 
-- تبديل تسلسلي صارم للمفاتيح بترتيب الإضافة (`created_at ASC, id ASC`) — ليس round-robin.
-- تبديل فوري تلقائي عند أي خطأ أو نفاد رصيد مع استئناف نفس المهمة بنفس `task_id`.
-- مهمة فشلت على كل المفاتيح تبقى `processing` وتُعاد محاولتها تلقائيًا مع كل استدعاء `get_task`.
-- إخفاء دائم للمفاتيح في كل الاستجابات (`maskKey`).
-- لا يُنزَّل أي ملف وسائط للتوليد على السيرفر — نرسل الروابط فقط.
+- تمرير كامل (passthrough): استدعاءات الأدوات تُوجَّه إلى endpoint خط الإنتاج وتُعاد النتائج كما هي.
+- سجل ظل في Turso: عند رصد `task_id` في نتائج الأدوات تُسجَّل المهمة محليًا لتظهر في لوحة المهام.
+- لا يُنزَّل أي ملف وسائط على السيرفر — روابط فقط.
 - ملفات الدمج تُحذف تلقائيًا بعد 24 ساعة (`expires_at` + `/api/cron`).
 - بث الفيديو الناتج بدعم Range (استجابة 206).
-- دعم Bearer Token اختياري لحماية `/mcp` (`MCP_ACCESS_TOKEN`).
+- مصادقة OAuth 2.1 (Dynamic Client Registration + PKCE S256 + refresh tokens) أو Bearer ثابت.
 - واجهة كاملة RTL عربية بخط Cairo.
 
 ## التقنيات
 
 - **Next.js 16** (App Router) + **TypeScript 5** + **Tailwind CSS 3** + **shadcn/ui** (New York).
-- **`@modelcontextprotocol/sdk`** — `McpServer` + `WebStandardStreamableHTTPServerTransport`.
+- **`@modelcontextprotocol/sdk`** — `Server` + `WebStandardStreamableHTTPServerTransport` (سيرفر) و `Client` + `StreamableHTTPClientTransport` (وسيط).
 - **`@libsql/client`** للاتصال بـ Turso عبر HTTP (إلزامي لـ Vercel serverless).
-- **`ffmpeg-static`** + **`ffprobe-static`** لمعالجة الفيديو.
-- **`zod`** لمخططات الأدوات.
+- **`ffmpeg-static`** + **`ffprobe-static`** لمعالجة الدمج.
 - **`lucide-react`** للأيقونات.
 
 ## التشغيل المحلي
@@ -60,11 +60,11 @@ npm run dev
 | `TURSO_DATABASE_URL` | نعم | رابط قاعدة Turso بصيغة `libsql://...` |
 | `TURSO_AUTH_TOKEN` | نعم | توكن Turso بصلاحيات كتابة |
 | `MERGER_API_BASE` | نعم | عنوان خدمة الدمج (نفس التطبيق على Vercel) |
-| `MCP_ACCESS_TOKEN` | لا | إن ضُبط يُطلب Bearer token على `/mcp` |
-| `KIE_IMAGE_MODEL` | لا | تجاوز اسم موديل الصورة |
-| `KIE_VIDEO_MODEL` | لا | تجاوز اسم موديل الفيديو |
-| `COMETAPI_IMAGE_MODEL` | لا | تجاوز اسم موديل الصورة على CometAPI |
-| `COMETAPI_VIDEO_MODEL` | لا | تجاوز اسم موديل الفيديو على CometAPI |
+| `PIPELINE_MCP_URL` | نعم | endpoint أدوات خط الإنتاج (MCP) |
+| `PIPELINE_MCP_TOKEN` | لا | توكن endpoint خط الإنتاج إن كان محميًا (من البيئة فقط) |
+| `OWNER_PASSWORD` | نعم لـ OAuth | كلمة مرور المالك لصفحة `/oauth/authorize` |
+| `OAUTH_ISSUER` | لا | عنوان المُصدِر — يُستنتج من رؤوس الطلب إن لم يُضبط |
+| `MCP_ACCESS_TOKEN` | لا | Bearer token ثابت بديل — يعمل بجانب OAuth |
 | `MAX_SOURCES` | لا | حد عدد مقاطع الدمج (افتراضي 10) |
 | `SOURCE_MAX_MB` | لا | حد حجم كل مصدر (افتراضي 200) |
 | `OUTPUT_MAX_MB` | لا | حد حجم الناتج (افتراضي 150) |
@@ -105,7 +105,8 @@ turso db tokens create omahmoud
    - `TURSO_DATABASE_URL` = `libsql://omahmoud-mverdy.aws-us-east-1.turso.io`
    - `TURSO_AUTH_TOKEN` = (توكن Turso الذي أنشأته)
    - `MERGER_API_BASE` = `https://<your-project>.vercel.app` (نفس عنوان التطبيق بعد النشر — حدّثه بعد أول deploy)
-   - `DEFAULT_KIE_KEY` = مفتاح kie.ai الافتراضي (يُزرع في القاعدة تلقائيًا عند أول تهيئة) — أو اتركه فارغًا وأضف المفتاح من الواجهة
+   - `PIPELINE_MCP_URL` = `https://mahmoud-team-room.alwaysdata.net/omahmoud/mcp`
+   - `PIPELINE_MCP_TOKEN` = توكن endpoint خط الإنتاج إن كان محميًا
    - `OWNER_PASSWORD` = كلمة مرور المالك لصفحة `/oauth/authorize` (إلزامي لتفعيل OAuth 2.1 — تختارها أنت)
    - `OAUTH_ISSUER` = `https://<your-project>.vercel.app` (عنوان التطبيق المنشور — يُستنتج تلقائيًا إن لم يُضبط)
    - (اختياري) `MCP_ACCESS_TOKEN` — Bearer token ثابت بديل، يعمل بجانب OAuth
@@ -160,26 +161,10 @@ curl https://<your-project>.vercel.app/api/health
 # {"ok":true,"database":"turso-connected","mcpEndpoint":"/mcp","models":[...],"merger":{...},"authRequired":false}
 ```
 
-### `/api/keys` (GET / POST)
+### `/api/tasks` (GET)
 ```bash
-# قائمة المفاتيح (مُقنّعة)
-curl https://<your-project>.vercel.app/api/keys
-
-# إضافة مفتاح
-curl -X POST https://<your-project>.vercel.app/api/keys \
-  -H 'Content-Type: application/json' \
-  -d '{"provider":"kie","api_key":"<KEY>","label":"حساب العمل"}'
-```
-
-### `/api/keys/{id}` (PATCH / DELETE)
-```bash
-# تعطيل مفتاح
-curl -X PATCH https://<your-project>.vercel.app/api/keys/<id> \
-  -H 'Content-Type: application/json' \
-  -d '{"status":"disabled"}'
-
-# حذف
-curl -X DELETE https://<your-project>.vercel.app/api/keys/<id>
+# أحدث المهام (سجل الظل المحلي)
+curl https://<your-project>.vercel.app/api/tasks?limit=20
 ```
 
 ### `/api/tasks` (GET)
@@ -323,7 +308,7 @@ curl -s -X POST https://<your-project>.vercel.app/mcp \
 curl -s -X POST https://<your-project>.vercel.app/mcp \
   -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
   -H 'mcp-session-id: <SESSION_ID>' \
-  -d '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"list_media","arguments":{}}}'
+  -d '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"list_styles","arguments":{}}}'
 ```
 
 ## حدود خدمة الدمج
@@ -342,10 +327,8 @@ curl -s -X POST https://<your-project>.vercel.app/mcp \
 - **ffmpeg على Vercel**: ثنائي `ffmpeg-static` مُضمّن كملف native (≈80MB). يُنسخ إلى `/tmp` مع صلاحية 755 عند أول استخدام (`ensureExecutable`). على Vercel Serverless Functions يعمل لأن `serverExternalPackages` مفعّل في `next.config.ts`. قد تستهلك دالة الدمج وقتًا طويلًا — تأكد أن خطتك تدعم `maxDuration: 300`.
 - **مدة الدالة**: على الخطة المجانية 60 ثانية (قد لا تكفي لدمج فيديوهات طويلة). على Pro تصل 300 ثانية.
 - **الذاكرة**: جلسات MCP تُخزّن في الذاكرة (Map) — على Vercel Serverless قد لا تتشارك العمليات الذاكرة. للاستخدام الإنتاجي عالي التحميل يُفضّل استخدام Redis أو قاعدة بيانات لتخزين الجلسات.
-- **kie.ai**: الشكل المستخدم هو `POST /api/v1/jobs/createTask` و `GET /api/v1/jobs/recordInfo?taskId=<id>` مع `resultJson` كنص JSON يحتاج `JSON.parse`. اتبع توثيق docs.kie.ai الرسمي إن تغيّر الشكل.
-- **CometAPI**: تنفيذ مبدئي (stub) — فعّله بمفاتيح حقيقية وتحقق من توثيق api.cometapi.com.
-- **لا تُخزّن المفاتيح في الكود أو Git** — `.env*` مُستثناة منذ أول commit.
-- **`maskKey`** يُطبّق في كل الاستجابات والسجلات.
+- **endpoint خط الإنتاج**: الأدوات تُسحب حيًا من `PIPELINE_MCP_URL` عبر `tools/list` — إن تغيّرت مخططات الأدوات هناك تُنكسر التغييرات تلقائيًا إلى العملاء دون تعديل كود.
+- **لا تُخزّن الأسرار في الكود أو Git** — `.env*` مُستثناة منذ أول commit، و`PIPELINE_MCP_TOKEN` يُقرأ من البيئة فقط.
 
 ## الترخيص
 

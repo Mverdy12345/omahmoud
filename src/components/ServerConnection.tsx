@@ -12,7 +12,18 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
-import { Copy, ClipboardCheck, ImageIcon, VideoIcon, GitMerge, ListIcon, SearchIcon } from "lucide-react";
+import {
+  Copy,
+  ClipboardCheck,
+  Clapperboard,
+  FileText,
+  Mic,
+  Captions,
+  Film,
+  SearchIcon,
+  FolderOpen,
+  Palette,
+} from "lucide-react";
 
 interface HealthState {
   authRequired: boolean;
@@ -25,11 +36,14 @@ interface HealthState {
 }
 
 const TOOLS: Array<{ name: string; desc: string; icon: React.ReactNode }> = [
-  { name: "generate_image", desc: "توليد صورة من وصف نصي", icon: <ImageIcon className="h-3 w-3" /> },
-  { name: "generate_video", desc: "توليد فيديو بصوت متزامن", icon: <VideoIcon className="h-3 w-3" /> },
-  { name: "merge_videos", desc: "دمج عدة مقاطع في فيديو واحد", icon: <GitMerge className="h-3 w-3" /> },
-  { name: "get_task", desc: "تتبع حالة أي مهمة", icon: <SearchIcon className="h-3 w-3" /> },
-  { name: "list_media", desc: "استرجاع الوسائط السابقة", icon: <ListIcon className="h-3 w-3" /> },
+  { name: "make_video", desc: "الخط الكامل: موضوع ← سكريبت ← صوت ← سبتايتل ← MP4", icon: <Clapperboard className="h-3 w-3" /> },
+  { name: "generate_script", desc: "توليد السكريبت", icon: <FileText className="h-3 w-3" /> },
+  { name: "generate_voice", desc: "توليد الصوت", icon: <Mic className="h-3 w-3" /> },
+  { name: "generate_captions", desc: "السبتايتل", icon: <Captions className="h-3 w-3" /> },
+  { name: "render_video", desc: "رندر الفيديو النهائي", icon: <Film className="h-3 w-3" /> },
+  { name: "get_task", desc: "متابعة حالة مهمة", icon: <SearchIcon className="h-3 w-3" /> },
+  { name: "list_media", desc: "عرض الملفات الناتجة", icon: <FolderOpen className="h-3 w-3" /> },
+  { name: "list_styles", desc: "الستايلات المتاحة", icon: <Palette className="h-3 w-3" /> },
 ];
 
 export function ServerConnection() {
@@ -197,7 +211,7 @@ export function ServerConnection() {
 
         {/* رقائق الأدوات */}
         <div className="space-y-2">
-          <label className="text-xs font-medium">الأدوات الخمس</label>
+          <label className="text-xs font-medium">أدوات خط الإنتاج الثمانية</label>
           <div className="flex flex-wrap gap-2">
             {TOOLS.map((t) => (
               <div
@@ -215,7 +229,7 @@ export function ServerConnection() {
 
         {/* ملاحظة كهرمانية */}
         <div className="rounded-md bg-amber-50 border border-amber-200 p-3 text-xs text-amber-800 dark:bg-amber-950/30 dark:border-amber-900 dark:text-amber-200 leading-relaxed">
-          الفيديو يحتاج دقائق: يعيد السيرفر task_id فورًا، ويتابَع تلقائيًا بـ get_task كل 10 ثوانٍ — وعند اكتمال المهمة يُعرض الرابط في الدردشة ويتوقف. أثناء الانتظار يُبَث تقدم حي (Progress notifications) حتى لا تنقطع العملية.
+          الفيديو الكامل يحتاج دقائق: يعيد السيرفر task_id فورًا، ويتابَع بـ get_task كل 10 ثوانٍ — وعند اكتمال المهمة يُعرض رابط MP4 في الدردشة ويتوقف. أسماء الأدوات والبارامترات تُسحب مباشرة من endpoint خط الإنتاج وتُخدم كما هي بدون تعديل.
         </div>
       </CardContent>
     </Card>

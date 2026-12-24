@@ -53,6 +53,9 @@ const TYPE_LABEL: Record<string, string> = {
   image: "صورة",
   video: "فيديو",
   merge: "دمج",
+  script: "سكريبت",
+  voice: "صوت",
+  captions: "سبتايتل",
 };
 
 export function TaskPanel() {

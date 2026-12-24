@@ -8,7 +8,7 @@ interface HealthState {
   ok: boolean;
   database: string;
   mcpEndpoint: string;
-  models: Array<{ canonical: string; type: string; providers: string[] }>;
+  pipeline: { url: string; reachable: boolean; tools: number | null; tokenConfigured: boolean };
   merger: { base: string; healthy: boolean };
   authRequired: boolean;
 }
@@ -49,6 +49,7 @@ export function Header() {
 
   const tursoOk = health?.database === "turso-connected" && health.ok;
   const mergerOk = health?.merger?.healthy ?? false;
+  const pipelineOk = health?.pipeline?.reachable ?? false;
 
   return (
     <header className="sticky top-0 z-40 w-full border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
@@ -59,7 +60,7 @@ export function Header() {
           </div>
           <div className="flex flex-col">
             <h1 className="text-base font-semibold leading-tight">MCP Media Generator</h1>
-            <p className="text-xs text-muted-foreground leading-tight">مولّد الوسائط بالذكاء الاصطناعي</p>
+            <p className="text-xs text-muted-foreground leading-tight">خادم MCP لخط إنتاج الفيديو</p>
           </div>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
@@ -69,6 +70,9 @@ export function Header() {
             <>
               <Badge variant={tursoOk ? "success" : "destructive"}>
                 {tursoOk ? "Turso متصل" : "Turso غير متصل"}
+              </Badge>
+              <Badge variant={pipelineOk ? "success" : "warning"}>
+                {pipelineOk ? "خط الإنتاج متصل" : "خط الإنتاج غير متصل"}
               </Badge>
               <Badge variant={mergerOk ? "success" : "warning"}>
                 {mergerOk ? "خدمة الدمج جاهزة" : "خدمة الدمج غير جاهزة"}

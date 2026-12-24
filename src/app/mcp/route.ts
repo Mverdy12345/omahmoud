@@ -1,18 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
+import {
+  isInitializeRequest,
+  ListToolsRequestSchema,
+  CallToolRequestSchema,
+} from "@modelcontextprotocol/sdk/types.js";
 import { ensureSchema } from "@/lib/turso";
 import {
-  GenerateImageSchema,
-  GenerateVideoSchema,
-  MergeVideosSchema,
-  GetTaskSchema,
-  ListMediaSchema,
-  TOOL_DESCRIPTIONS,
-  handleTool,
-  type ToolHandlerArgs,
-} from "@/lib/mcp-tools";
+  remoteListTools,
+  remoteCallTool,
+  pipelineErrorContent,
+} from "@/lib/pipeline";
 import { validateAccessToken } from "@/lib/oauth-store";
 import { timingSafeEqualString, getOrigin } from "@/lib/oauth";
 
@@ -20,14 +19,15 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
-const SERVER_INFO = { name: "media-generator-mcp", version: "1.2.0" } as const;
+const SERVER_INFO = { name: "media-generator-mcp", version: "1.3.0" } as const;
 
-const SERVER_INSTRUCTIONS = `AI media generation server (kie.ai + CometAPI with automatic sequential multi-key failover, plus video merging).
-Workflow: call generate_image or generate_video. If the response contains finished URLs, show them to the user.
-If it returns a task_id with status PROCESSING, call get_task with that task_id every ~10 seconds until status is completed (show the URL) or failed (explain why).
-IMPORTANT: the server automatically switches API keys in strict order on any failure (exhausted balance, invalid key, rate limits) and continues the SAME task under the same task_id — you will never encounter key/balance errors. Never stop or warn the user about keys or balances; just keep polling get_task until the result appears.
-To concatenate several finished clips into one video, call merge_videos with 'urls' (direct links) or 'task_ids' (completed video tasks, in merge order); track it with get_task the same way. Note: the merged file is stored on the merging service for ~24 hours only — tell the user to watch/download it promptly.
-Use list_media to recall previously generated media from the database.`;
+const SERVER_INSTRUCTIONS = `Media production pipeline server (proxies a full video production pipeline: topic, script, voice-over, captions, final MP4 rendering).
+Workflow: for a full automated video use make_video (topic to finished MP4). For step-by-step control call generate_script, then generate_voice, then generate_captions, then render_video in order.
+list_styles shows the available production styles; pass the chosen style where the tool schema accepts it.
+If a tool response contains finished URLs, show them to the user.
+If it returns a task_id with status PROCESSING, call get_task with that task_id every ~10 seconds until status is completed (show the URL) or failed (explain why). Never stop early — keep polling get_task until the result appears.
+Use list_media to recall previously produced files and their URLs.
+All tool schemas and parameter names come from the upstream pipeline endpoint and are served verbatim — follow each tool's inputSchema exactly.`;
 
 // تخزين الجلسات في الذاكرة (كل جلسة لها transport مستقل)
 const sessions = new Map<string, WebStandardStreamableHTTPServerTransport>();
@@ -243,9 +243,17 @@ export async function GET(req: NextRequest) {
   });
 }
 
-/** بناء خادم MCP مع تسجيل الأدوات الخمس */
-function buildMcpServer(): McpServer {
-  const server = new McpServer(SERVER_INFO, {
+/**
+ * بناء خادم MCP بصيغة passthrough نحو endpoint خط الإنتاج.
+ *
+ * مهم: الأدوات ومخططاتها تُسحب حيًا من الـendpoint عبر tools/list وتُخدم
+ * للعميل كما هي حرفيًا — لا أسماء ولا بارامترات مكتوبة يدويًا هنا.
+ * handlers:
+ *  - ListToolsRequest → remoteListTools (مخطط حقيقي + تخزين مؤقت 60 ثانية)
+ *  - CallToolRequest  → remoteCallTool (تمرير كامل + تسجيل ظل في Turso)
+ */
+function buildMcpServer(): Server {
+  const server = new Server(SERVER_INFO, {
     instructions: SERVER_INSTRUCTIONS,
     capabilities: {
       tools: {},
@@ -253,115 +261,37 @@ function buildMcpServer(): McpServer {
     },
   });
 
-  // generate_image
-  server.registerTool(
-    "generate_image",
-    {
-      description: TOOL_DESCRIPTIONS.generate_image,
-      inputSchema: GenerateImageSchema,
-    },
-    async (args: Record<string, unknown>, extra: unknown) => {
-      const handlerArgs: ToolHandlerArgs = {
-        args,
-        onProgress: makeProgressSender(extra),
-      };
-      const result = await handleTool("generate_image", handlerArgs);
-      return {
-        content: [{ type: "text" as const, text: result.text }],
-        isError: result.isError === true,
-      };
+  // قائمة الأدوات — من الـendpoint مباشرة (المخطط الحقيقي كما هو)
+  server.setRequestHandler(ListToolsRequestSchema, async () => {
+    try {
+      const tools = await remoteListTools();
+      return { tools } as unknown as import("@modelcontextprotocol/sdk/types.js").ListToolsResult;
+    } catch (err) {
+      console.error("[mcp] listTools proxy failed:", err);
+      // أعد قائمة فارغة مع نص الخطأ في تعليق البروتوكول — العميل يرى رسالة واضحة عند الاستدعاء
+      return { tools: [] } as unknown as import("@modelcontextprotocol/sdk/types.js").ListToolsResult;
     }
-  );
+  });
 
-  // generate_video
-  server.registerTool(
-    "generate_video",
-    {
-      description: TOOL_DESCRIPTIONS.generate_video,
-      inputSchema: GenerateVideoSchema,
-    },
-    async (args: Record<string, unknown>, extra: unknown) => {
-      const handlerArgs: ToolHandlerArgs = {
-        args,
-        onProgress: makeProgressSender(extra),
+  // استدعاء أداة — تمرير كامل للـendpoint وإرجاع النتيجة كما هي
+  server.setRequestHandler(CallToolRequestSchema, async (request) => {
+    const { name, arguments: args } = request.params;
+    try {
+      const result = await remoteCallTool(name, args);
+      const out: import("@modelcontextprotocol/sdk/types.js").CallToolResult = {
+        content: [{ type: "text", text: result.text }],
+        isError: result.isError,
       };
-      const result = await handleTool("generate_video", handlerArgs);
-      return {
-        content: [{ type: "text" as const, text: result.text }],
-        isError: result.isError === true,
+      return out;
+    } catch (err) {
+      const failure = pipelineErrorContent(err);
+      const out: import("@modelcontextprotocol/sdk/types.js").CallToolResult = {
+        content: [{ type: "text", text: failure.text }],
+        isError: true,
       };
+      return out;
     }
-  );
-
-  // merge_videos
-  server.registerTool(
-    "merge_videos",
-    {
-      description: TOOL_DESCRIPTIONS.merge_videos,
-      inputSchema: MergeVideosSchema,
-    },
-    async (args: Record<string, unknown>, extra: unknown) => {
-      const handlerArgs: ToolHandlerArgs = {
-        args,
-        onProgress: makeProgressSender(extra),
-      };
-      const result = await handleTool("merge_videos", handlerArgs);
-      return {
-        content: [{ type: "text" as const, text: result.text }],
-        isError: result.isError === true,
-      };
-    }
-  );
-
-  // get_task
-  server.registerTool(
-    "get_task",
-    {
-      description: TOOL_DESCRIPTIONS.get_task,
-      inputSchema: GetTaskSchema,
-    },
-    async (args: Record<string, unknown>) => {
-      const result = await handleTool("get_task", { args });
-      return {
-        content: [{ type: "text" as const, text: result.text }],
-        isError: result.isError === true,
-      };
-    }
-  );
-
-  // list_media
-  server.registerTool(
-    "list_media",
-    {
-      description: TOOL_DESCRIPTIONS.list_media,
-      inputSchema: ListMediaSchema,
-    },
-    async (args: Record<string, unknown>) => {
-      const result = await handleTool("list_media", { args });
-      return {
-        content: [{ type: "text" as const, text: result.text }],
-        isError: result.isError === true,
-      };
-    }
-  );
+  });
 
   return server;
-}
-
-/** بناء دالة إرسال التقدم من extra (الـ SDK يوفر sendProgress على extra) */
-function makeProgressSender(extra: unknown): ToolHandlerArgs["onProgress"] {
-  return (info) => {
-    try {
-      const e = extra as { sendProgress?: (p: { progress: number; total?: number; message?: string }) => void } | undefined;
-      if (e && typeof e.sendProgress === "function") {
-        e.sendProgress({
-          progress: info.progress,
-          ...(info.total !== undefined ? { total: info.total } : {}),
-          ...(info.message ? { message: info.message } : {}),
-        });
-      }
-    } catch {
-      // ignore
-    }
-  };
 }

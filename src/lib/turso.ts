@@ -37,21 +37,6 @@ export interface TaskRow {
   completed_at: string | null;
 }
 
-export interface ApiKeyRow {
-  id: string;
-  provider: string;
-  label: string;
-  api_key: string;
-  status: string;
-  usage_count: number;
-  success_count: number;
-  fail_count: number;
-  last_used_at: string | null;
-  last_checked_at: string | null;
-  last_error: string | null;
-  created_at: string;
-}
-
 export interface JobRow {
   id: string;
   status: string;
@@ -109,23 +94,6 @@ export function ensureSchema(): Promise<void> {
       `CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status)`,
       `CREATE INDEX IF NOT EXISTS idx_tasks_type ON tasks(type)`,
       `CREATE INDEX IF NOT EXISTS idx_tasks_created ON tasks(created_at DESC)`,
-      `CREATE TABLE IF NOT EXISTS api_keys (
-        id TEXT PRIMARY KEY,
-        provider TEXT NOT NULL,
-        label TEXT DEFAULT '',
-        api_key TEXT NOT NULL,
-        status TEXT DEFAULT 'active',
-        usage_count INTEGER DEFAULT 0,
-        success_count INTEGER DEFAULT 0,
-        fail_count INTEGER DEFAULT 0,
-        last_used_at TEXT,
-        last_checked_at TEXT,
-        last_error TEXT,
-        created_at TEXT DEFAULT (datetime('now'))
-      )`,
-      `CREATE INDEX IF NOT EXISTS idx_keys_provider ON api_keys(provider)`,
-      `CREATE INDEX IF NOT EXISTS idx_keys_status ON api_keys(status)`,
-      `CREATE INDEX IF NOT EXISTS idx_keys_created ON api_keys(created_at ASC)`,
       `CREATE TABLE IF NOT EXISTS jobs (
         id TEXT PRIMARY KEY,
         status TEXT DEFAULT 'queued',
@@ -217,30 +185,8 @@ export function ensureSchema(): Promise<void> {
     for (const sql of statements) {
       await db.execute(sql);
     }
-    // إدراج المفتاح الافتراضي لـ kie.ai إن لم يوجد
-    await seedDefaultKey();
   })();
   return _schemaReady;
-}
-
-/**
- * زرع مفتاح kie الافتراضي عند أول تهيئة.
- * يُقرأ من متغير البيئة DEFAULT_KIE_KEY — لا تُخزّن المفاتيح في الكود إطلاقًا.
- * إن لم يُضبط المتغير، تُتخطى الزراعة (يضيف المستخدم مفتاحه من الواجهة).
- */
-async function seedDefaultKey(): Promise<void> {
-  const defaultKey = process.env.DEFAULT_KIE_KEY?.trim();
-  if (!defaultKey) return; // لا مفتاح افتراضي — المستخدم يضيفه من الواجهة
-  const db = getDb();
-  const r = await db.execute({
-    sql: "SELECT id FROM api_keys WHERE provider = ? AND api_key = ? LIMIT 1",
-    args: ["kie", defaultKey],
-  });
-  if (r.rows.length > 0) return;
-  await db.execute({
-    sql: "INSERT INTO api_keys (id, provider, label, api_key, status) VALUES (?, ?, ?, ?, ?)",
-    args: [uuid(), "kie", "المفتاح الافتراضي", defaultKey, "active"],
-  });
 }
 
 /** فحص الجهوزية: SELECT 1 */
@@ -427,24 +373,6 @@ function rowToTask(row: unknown): TaskRow {
   };
 }
 
-function rowToKey(row: unknown): ApiKeyRow {
-  const r = row as Record<string, unknown>;
-  return {
-    id: String(r.id),
-    provider: String(r.provider ?? ""),
-    label: String(r.label ?? ""),
-    api_key: String(r.api_key ?? ""),
-    status: String(r.status ?? "active"),
-    usage_count: Number(r.usage_count ?? 0),
-    success_count: Number(r.success_count ?? 0),
-    fail_count: Number(r.fail_count ?? 0),
-    last_used_at: (r.last_used_at as string) ?? null,
-    last_checked_at: (r.last_checked_at as string) ?? null,
-    last_error: (r.last_error as string) ?? null,
-    created_at: String(r.created_at ?? ""),
-  };
-}
-
 function rowToJob(row: unknown): JobRow {
   const r = row as Record<string, unknown>;
   return {
@@ -462,69 +390,6 @@ function rowToJob(row: unknown): JobRow {
     created_at: String(r.created_at ?? ""),
     updated_at: String(r.updated_at ?? ""),
   };
-}
-
-// ============ عمليات المفاتيح ============
-
-export async function listApiKeys(): Promise<ApiKeyRow[]> {
-  const db = getDb();
-  const r = await db.execute("SELECT * FROM api_keys ORDER BY created_at ASC, id ASC");
-  return r.rows.map(rowToKey);
-}
-
-export async function findDuplicateKey(provider: string, apiKey: string): Promise<ApiKeyRow | null> {
-  const db = getDb();
-  const r = await db.execute({
-    sql: "SELECT * FROM api_keys WHERE provider = ? AND api_key = ? LIMIT 1",
-    args: [provider, apiKey],
-  });
-  return r.rows.length === 0 ? null : rowToKey(r.rows[0]);
-}
-
-export async function insertApiKey(provider: string, apiKey: string, label = ""): Promise<ApiKeyRow> {
-  const db = getDb();
-  const id = uuid();
-  await db.execute({
-    sql: "INSERT INTO api_keys (id, provider, label, api_key, status) VALUES (?, ?, ?, ?, 'active')",
-    args: [id, provider, label, apiKey],
-  });
-  return (await getApiKey(id))!;
-}
-
-export async function getApiKey(id: string): Promise<ApiKeyRow | null> {
-  const db = getDb();
-  const r = await db.execute({ sql: "SELECT * FROM api_keys WHERE id = ?", args: [id] });
-  return r.rows.length === 0 ? null : rowToKey(r.rows[0]);
-}
-
-export async function updateApiKey(id: string, patch: Partial<ApiKeyRow>): Promise<ApiKeyRow | null> {
-  const allowed = [
-    "label",
-    "status",
-    "usage_count",
-    "success_count",
-    "fail_count",
-    "last_used_at",
-    "last_checked_at",
-    "last_error",
-  ] as (keyof ApiKeyRow)[];
-  const sets: string[] = [];
-  const args: (string | number | null)[] = [];
-  for (const k of allowed) {
-    if (patch[k] !== undefined) {
-      sets.push(`${k} = ?`);
-      args.push(patch[k] as string | number | null);
-    }
-  }
-  if (sets.length === 0) return getApiKey(id);
-  const db = getDb();
-  await db.execute({ sql: `UPDATE api_keys SET ${sets.join(", ")} WHERE id = ?`, args: [...args, id] });
-  return getApiKey(id);
-}
-
-export async function deleteApiKey(id: string): Promise<void> {
-  const db = getDb();
-  await db.execute({ sql: "DELETE FROM api_keys WHERE id = ?", args: [id] });
 }
 
 // ============ عمليات خدمة الدمج (jobs) ============
