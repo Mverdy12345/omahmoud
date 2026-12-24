@@ -402,12 +402,14 @@ export const PaperStage: React.FC<{
                 preserveAspectRatio="xMidYMid meet"
                 style={{ position: "absolute", inset: 0 }}
               >
+                <g transform="translate(90,10) scale(0.7)">
                 <path d={coast} fill="#e3d2ad" stroke="#6f5734" strokeWidth="5" opacity="0.95" />
                 <path d={coast} fill="none" stroke="#4a3a20" strokeWidth="2" opacity="0.35" transform="translate(12,10)" />
                 <g fill="#b99f78" opacity="0.55">
                   <circle cx="180" cy="200" r="6" />
                   <circle cx="330" cy="150" r="6" />
                   <circle cx="260" cy="300" r="6" />
+                </g>
                 </g>
               </svg>
             </div>
