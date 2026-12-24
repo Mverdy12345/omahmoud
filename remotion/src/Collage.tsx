@@ -20,6 +20,7 @@ import {
   useVideoConfig,
 } from "remotion";
 import type { CaptionGroup, ScriptSection } from "./props";
+import { COUNTRY_MAPS, countryFor } from "./maps";
 
 const PAPER = "#ece0c6";
 const PAPER_DEEP = "#d8c6a6";
@@ -317,7 +318,9 @@ export const PaperStage: React.FC<{
         const seed = Math.round(scene.start * 1000) + idx * 17 + scene.name.length * 31;
         const rand = rng(seed + 5);
         const pieces = buildPieces(scene, words, seed);
-        const coast = COASTS[Math.floor(rand() * COASTS.length)];
+        // خريطة حقيقية لو المشهد فيه اسم بلد، وإلا شكل ساحلي بديل
+        const code = countryFor(scene.text);
+        const coast = code && COUNTRY_MAPS[code] ? COUNTRY_MAPS[code].d : COASTS[Math.floor(rand() * COASTS.length)];
         const plateRot = -2 + rand() * 4;
         const fadeOut = interpolate(t, [scene.end - 0.22, scene.end + 0.1], [1, 0], {
           extrapolateLeft: "clamp",
