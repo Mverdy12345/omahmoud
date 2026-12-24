@@ -216,7 +216,9 @@ function buildPieces(scene: ScriptSection, words: Word[], seed: number): Piece[]
   }
   const out: Piece[] = [];
   for (let i = 0; i < n; i++) {
-    const at = scene.start + 0.3 + ((i + 1) * (dur * 0.6)) / n;
+    // كل عناصر المشهد تدخل في أول ~1.5 ثانية بترتيب الكلام، وتفضل ثابتة
+    const step = Math.min(0.55, Math.max(0.28, (dur * 0.35) / n));
+    const at = scene.start + 0.25 + i * step;
     const label = labelFor(words, at, scene.text, used);
     used.push(label);
     const kind = KINDS[Math.floor(rand() * KINDS.length)];
