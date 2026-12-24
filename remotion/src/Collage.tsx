@@ -274,15 +274,18 @@ const PieceView: React.FC<{ piece: Piece; t: number; frame: number; fps: number 
         dir="rtl"
         style={{
           marginTop: -6,
+          maxWidth: piece.w - 8,
+          boxSizing: "border-box",
           padding: "8px 18px",
           background: CARD,
           clipPath: tornClip(rng(piece.label.length * 97 + piece.x)),
           fontFamily: "Cairo, system-ui, sans-serif",
           fontWeight: 900,
-          fontSize: 40,
+          fontSize: piece.label.length > 9 ? 30 : 38,
           lineHeight: 1.2,
           color: INK,
           textAlign: "center",
+          whiteSpace: "nowrap",
         }}
       >
         {piece.label}
