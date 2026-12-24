@@ -34,6 +34,12 @@ const { fontFamily } = loadFont("normal", {
 
 const CAPTION_SIZE = 76;
 const HOOK_SIZE = 84;
+
+const PAPER_CLIP =
+  "polygon(0% 4%, 5% 0%, 24% 3%, 47% 0%, 69% 3%, 88% 0%, 100% 5%, 98% 24%, 100% 50%, 98% 76%, 100% 96%, 85% 100%, 61% 97%, 37% 100%, 15% 97%, 0% 100%, 2% 74%, 0% 48%, 2% 22%)";
+const PAPER_CARD = "#f7eed8";
+const PAPER_INK = "#2b2118";
+const PAPER_ACCENT = "#b4552a";
 const CTA_SIZE = 72;
 
 /** المجموعة النشطة عند زمن معين */
@@ -162,11 +168,12 @@ export const VerticalShort: React.FC<RenderProps> = ({
               display: "flex",
               flexDirection: "row",
               alignItems: "center",
-              background: isCollage ? "rgba(14,18,26,0.92)" : "transparent",
-              borderRadius: isCollage ? 34 : 0,
-              padding: isCollage ? "52px 42px" : 0,
-              boxShadow: isCollage ? "0 28px 60px rgba(30,20,8,0.45)" : "none",
-              border: isCollage ? "1px solid rgba(255,255,255,0.10)" : "none",
+              background: isCollage ? PAPER_CARD : "transparent",
+              borderRadius: 0,
+              clipPath: isCollage ? PAPER_CLIP : undefined,
+              padding: isCollage ? "58px 54px" : 0,
+              boxShadow: isCollage ? "0 26px 46px rgba(40,26,10,0.35)" : "none",
+              border: "none",
               maxWidth: 960,
             }}
           >
@@ -175,7 +182,7 @@ export const VerticalShort: React.FC<RenderProps> = ({
               width: 18,
               height: 200,
               borderRadius: 10,
-              background: s.accentColor,
+              background: isCollage ? PAPER_ACCENT : s.accentColor,
               marginInlineEnd: 36,
               alignSelf: "center",
             }}
@@ -188,9 +195,9 @@ export const VerticalShort: React.FC<RenderProps> = ({
               fontWeight: 900,
               fontSize: HOOK_SIZE,
               lineHeight: 1.35,
-              color: s.textColor,
+              color: isCollage ? PAPER_INK : s.textColor,
               textAlign: "right",
-              textShadow: `0 4px 30px ${s.shadowColor}`,
+              textShadow: isCollage ? "none" : `0 4px 30px ${s.shadowColor}`,
               margin: 0,
             }}
           >
@@ -252,17 +259,18 @@ export const VerticalShort: React.FC<RenderProps> = ({
               justifyContent: "center",
               alignItems: "center",
               gap: "6px 18px",
-              background: isCollage ? "rgba(12,16,24,0.82)" : "transparent",
-              borderRadius: isCollage ? 26 : 0,
-              padding: isCollage ? "22px 34px" : 0,
-              boxShadow: isCollage ? "0 18px 40px rgba(30,20,8,0.35)" : "none",
+              background: isCollage ? PAPER_CARD : "transparent",
+              borderRadius: 0,
+              clipPath: isCollage ? PAPER_CLIP : undefined,
+              padding: isCollage ? "26px 40px" : 0,
+              boxShadow: isCollage ? "0 18px 34px rgba(40,26,10,0.3)" : "none",
               fontFamily,
               fontWeight: 700,
               fontSize: CAPTION_SIZE,
               lineHeight: 1.5,
-              color: s.textColor,
+              color: isCollage ? PAPER_INK : s.textColor,
               textAlign: "center",
-              textShadow: `0 3px 22px ${s.shadowColor}, 0 1px 6px ${s.shadowColor}`,
+              textShadow: isCollage ? "none" : `0 3px 22px ${s.shadowColor}, 0 1px 6px ${s.shadowColor}`,
             }}
           >
             {group.words.map((w, i) => {
@@ -271,7 +279,7 @@ export const VerticalShort: React.FC<RenderProps> = ({
                 <span
                   key={`${w.start}-${i}`}
                   style={{
-                    color: isHi ? s.accentColor : s.textColor,
+                    color: isHi ? (isCollage ? PAPER_ACCENT : s.accentColor) : isCollage ? PAPER_INK : s.textColor,
                     transform: isHi ? "scale(1.08)" : "scale(1)",
                     transition: "none",
                     display: "inline-block",
