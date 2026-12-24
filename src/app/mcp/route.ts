@@ -7,11 +7,7 @@ import {
   CallToolRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 import { ensureSchema } from "@/lib/turso";
-import {
-  remoteListTools,
-  remoteCallTool,
-  pipelineErrorContent,
-} from "@/lib/pipeline";
+import { RENDER_TOOLS, callRenderTool } from "@/lib/render-tools";
 import { validateAccessToken } from "@/lib/oauth-store";
 import { timingSafeEqualString, getOrigin } from "@/lib/oauth";
 
@@ -19,15 +15,13 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
-const SERVER_INFO = { name: "media-generator-mcp", version: "1.3.0" } as const;
+const SERVER_INFO = { name: "media-generator-mcp", version: "2.0.0" } as const;
 
-const SERVER_INSTRUCTIONS = `Media production pipeline server (proxies a full video production pipeline: topic, script, voice-over, captions, final MP4 rendering).
-Workflow: for a full automated video use make_video (topic to finished MP4). For step-by-step control call generate_script, then generate_voice, then generate_captions, then render_video in order.
-list_styles shows the available production styles; pass the chosen style where the tool schema accepts it.
-If a tool response contains finished URLs, show them to the user.
-If it returns a task_id with status PROCESSING, call get_task with that task_id every ~10 seconds until status is completed (show the URL) or failed (explain why). Never stop early — keep polling get_task until the result appears.
-Use list_media to recall previously produced files and their URLs.
-All tool schemas and parameter names come from the upstream pipeline endpoint and are served verbatim — follow each tool's inputSchema exactly.`;
+const SERVER_INSTRUCTIONS = `Video shorts production pipeline server (in-app): topic or script → Egyptian male voice-over (edge-tts) → word-synced captions (faster-whisper) → vertical 1080x1920 MP4 rendered with Remotion on GitHub Actions.
+Workflow: call make_video — best practice is to write the script yourself in the format (HOOK:/BODY:/CTA:) and pass it in the script parameter; pass topic only if you want the server to try LLM generation.
+The render runs asynchronously (~8-15 minutes): make_video returns a task_id immediately — poll get_task every ~15 seconds until status=done (show the MP4 URL to the user) or failed (explain the error). Never stop early.
+list_styles shows the available visual styles; pass the chosen id in make_video.style.
+list_media recalls previously produced files with their URLs.`;
 
 // تخزين الجلسات في الذاكرة (كل جلسة لها transport مستقل)
 const sessions = new Map<string, WebStandardStreamableHTTPServerTransport>();
@@ -244,13 +238,14 @@ export async function GET(req: NextRequest) {
 }
 
 /**
- * بناء خادم MCP بصيغة passthrough نحو endpoint خط الإنتاج.
+ * بناء خادم MCP بأدوات خط الإنتاج المحلية (بدون أي endpoint خارجي).
  *
- * مهم: الأدوات ومخططاتها تُسحب حيًا من الـendpoint عبر tools/list وتُخدم
- * للعميل كما هي حرفيًا — لا أسماء ولا بارامترات مكتوبة يدويًا هنا.
  * handlers:
- *  - ListToolsRequest → remoteListTools (مخطط حقيقي + تخزين مؤقت 60 ثانية)
- *  - CallToolRequest  → remoteCallTool (تمرير كامل + تسجيل ظل في Turso)
+ *  - ListToolsRequest → RENDER_TOOLS (تعريفات محلية بمخططات JSON Schema)
+ *  - CallToolRequest  → callRenderTool (make_video/get_task/list_media/list_styles)
+ *
+ * ملاحظة: أدوات المراحل المنفصلة (generate_script/generate_voice/generate_captions/
+ * render_video) خطة للمرحلة الثانية — أسماؤها محفوظة ولا تظهر بعد الآن.
  */
 function buildMcpServer(): Server {
   const server = new Server(SERVER_INFO, {
@@ -261,36 +256,26 @@ function buildMcpServer(): Server {
     },
   });
 
-  // قائمة الأدوات — من الـendpoint مباشرة (المخطط الحقيقي كما هو)
+  // قائمة الأدوات — تعريفات محلية
   server.setRequestHandler(ListToolsRequestSchema, async () => {
-    try {
-      const tools = await remoteListTools();
-      return { tools } as unknown as import("@modelcontextprotocol/sdk/types.js").ListToolsResult;
-    } catch (err) {
-      console.error("[mcp] listTools proxy failed:", err);
-      // أعد قائمة فارغة مع نص الخطأ في تعليق البروتوكول — العميل يرى رسالة واضحة عند الاستدعاء
-      return { tools: [] } as unknown as import("@modelcontextprotocol/sdk/types.js").ListToolsResult;
-    }
+    const tools = RENDER_TOOLS.map((t) => ({
+      name: t.name,
+      title: t.title,
+      description: t.description,
+      inputSchema: t.inputSchema,
+    }));
+    return { tools } as unknown as import("@modelcontextprotocol/sdk/types.js").ListToolsResult;
   });
 
-  // استدعاء أداة — تمرير كامل للـendpoint وإرجاع النتيجة كما هي
+  // استدعاء أداة — تنفيذ محلي
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const { name, arguments: args } = request.params;
-    try {
-      const result = await remoteCallTool(name, args);
-      const out: import("@modelcontextprotocol/sdk/types.js").CallToolResult = {
-        content: [{ type: "text", text: result.text }],
-        isError: result.isError,
-      };
-      return out;
-    } catch (err) {
-      const failure = pipelineErrorContent(err);
-      const out: import("@modelcontextprotocol/sdk/types.js").CallToolResult = {
-        content: [{ type: "text", text: failure.text }],
-        isError: true,
-      };
-      return out;
-    }
+    const result = await callRenderTool(name, args as Record<string, unknown> | undefined);
+    const out: import("@modelcontextprotocol/sdk/types.js").CallToolResult = {
+      content: [{ type: "text", text: result.text }],
+      isError: result.isError,
+    };
+    return out;
   });
 
   return server;

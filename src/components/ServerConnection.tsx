@@ -16,10 +16,6 @@ import {
   Copy,
   ClipboardCheck,
   Clapperboard,
-  FileText,
-  Mic,
-  Captions,
-  Film,
   SearchIcon,
   FolderOpen,
   Palette,
@@ -36,11 +32,7 @@ interface HealthState {
 }
 
 const TOOLS: Array<{ name: string; desc: string; icon: React.ReactNode }> = [
-  { name: "make_video", desc: "الخط الكامل: موضوع ← سكريبت ← صوت ← سبتايتل ← MP4", icon: <Clapperboard className="h-3 w-3" /> },
-  { name: "generate_script", desc: "توليد السكريبت", icon: <FileText className="h-3 w-3" /> },
-  { name: "generate_voice", desc: "توليد الصوت", icon: <Mic className="h-3 w-3" /> },
-  { name: "generate_captions", desc: "السبتايتل", icon: <Captions className="h-3 w-3" /> },
-  { name: "render_video", desc: "رندر الفيديو النهائي", icon: <Film className="h-3 w-3" /> },
+  { name: "make_video", desc: "الخط الكامل: موضوع/سكريبت ← صوت ← كابشن ← MP4", icon: <Clapperboard className="h-3 w-3" /> },
   { name: "get_task", desc: "متابعة حالة مهمة", icon: <SearchIcon className="h-3 w-3" /> },
   { name: "list_media", desc: "عرض الملفات الناتجة", icon: <FolderOpen className="h-3 w-3" /> },
   { name: "list_styles", desc: "الستايلات المتاحة", icon: <Palette className="h-3 w-3" /> },
@@ -211,7 +203,7 @@ export function ServerConnection() {
 
         {/* رقائق الأدوات */}
         <div className="space-y-2">
-          <label className="text-xs font-medium">أدوات خط الإنتاج الثمانية</label>
+          <label className="text-xs font-medium">أدوات خط الإنتاج</label>
           <div className="flex flex-wrap gap-2">
             {TOOLS.map((t) => (
               <div
@@ -229,7 +221,7 @@ export function ServerConnection() {
 
         {/* ملاحظة كهرمانية */}
         <div className="rounded-md bg-amber-50 border border-amber-200 p-3 text-xs text-amber-800 dark:bg-amber-950/30 dark:border-amber-900 dark:text-amber-200 leading-relaxed">
-          الفيديو الكامل يحتاج دقائق: يعيد السيرفر task_id فورًا، ويتابَع بـ get_task كل 10 ثوانٍ — وعند اكتمال المهمة يُعرض رابط MP4 في الدردشة ويتوقف. أسماء الأدوات والبارامترات تُسحب مباشرة من endpoint خط الإنتاج وتُخدم كما هي بدون تعديل.
+          خط الإنتاج يعمل داخل التطبيق: الصوت بـedge-tts والكابشن بـfaster-whisper والرندر بـRemotion على GitHub Actions (بدون أي خدمات خارجية مدفوعة). الرندر يستغرق ~8-15 دقيقة: يعيد make_video فورًا task_id، وتتابعه بـget_task كل 15 ثانية حتى يظهر رابط MP4. الأفضل أن تكتب السكريبت بنفسك بصيغة HOOK/BODY/CTA وتمرره في بارامتر script.
         </div>
       </CardContent>
     </Card>

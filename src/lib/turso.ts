@@ -73,6 +73,30 @@ export function ensureSchema(): Promise<void> {
   _schemaReady = (async () => {
     const db = getDb();
     const statements = [
+      // ============ جداول رندر الشورتس (خط الإنتاج المحلي) ============
+      // جدول مهام الرندر — يعمل عليه GitHub Actions worker (يقرأ ويحدث الحالة)
+      `CREATE TABLE IF NOT EXISTS render_jobs (
+        id TEXT PRIMARY KEY,
+        topic TEXT DEFAULT '',
+        script TEXT DEFAULT '',
+        style TEXT DEFAULT 'clean-dark',
+        voice TEXT DEFAULT 'ar-EG-ShakirNeural',
+        status TEXT DEFAULT 'queued',
+        stage TEXT DEFAULT 'queued',
+        progress INTEGER DEFAULT 0,
+        video_url TEXT,
+        srt_url TEXT,
+        size INTEGER,
+        duration REAL,
+        resolution TEXT DEFAULT '1080x1920',
+        gh_run_id TEXT,
+        error TEXT,
+        created_at TEXT DEFAULT (datetime('now')),
+        updated_at TEXT DEFAULT (datetime('now'))
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_render_jobs_status ON render_jobs(status)`,
+      `CREATE INDEX IF NOT EXISTS idx_render_jobs_created ON render_jobs(created_at DESC)`,
+      // ============ جداول قديمة (دمج الفيديو — feature سابقة) ============
       `CREATE TABLE IF NOT EXISTS tasks (
         id TEXT PRIMARY KEY,
         provider TEXT,

@@ -1,5 +1,6 @@
 # dependencies
 /node_modules
+/remotion/node_modules
 /.pnp
 .pnp.*
 .yarn/*
@@ -39,6 +40,14 @@ yarn-error.log*
 
 # vercel
 .vercel
+
+# python
+__pycache__/
+*.pyc
+
+# remotion — ناتج الاختبار المحلي (الصوت يُنسخ من الـworker وقت الرندر)
+/remotion/public/narration.mp3
+/remotion/out*.mp4
 
 # typescript
 *.tsbuildinfo
