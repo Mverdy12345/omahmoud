@@ -353,7 +353,8 @@ export const PaperStage: React.FC<{
           .reduce<Word[]>((acc, g) => acc.concat(g.words), []);
         const seed = Math.round(scene.start * 1000) + idx * 17 + scene.name.length * 31;
         const rand = rng(seed + 5);
-        const isTextCardScene = scene.name === "hook" || idx === sections.length - 1;
+        const isTextCardScene =
+          scene.name === "hook" || scene.name === "cta" || idx === visible.length - 1;
         const pieces = buildPieces(scene, words, seed, isTextCardScene ? UPPER_SLOTS : SLOTS);
         // خريطة حقيقية لو المشهد فيه اسم بلد، وإلا شكل ساحلي بديل
         const named = countryFor(scene.text);
