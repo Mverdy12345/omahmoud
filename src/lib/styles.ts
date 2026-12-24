@@ -31,6 +31,11 @@ export const RENDER_STYLES: RenderStyle[] = [
     nameAr: "فاتح بسيط",
     descAr: "خلفية كريمية هادئة ونص داكن — مناسب للمحتوى التعليمي الهادئ",
   },
+  {
+    id: "collage",
+    nameAr: "كولاج",
+    descAr: "كولاج: خريطة ورق قديمة + عناصر ورقية مقصوصة تدخل مع الكلام، كاميرا ثابتة",
+  },
 ];
 
 export const DEFAULT_STYLE_ID = "clean-dark";
