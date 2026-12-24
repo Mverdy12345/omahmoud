@@ -1,10 +1,10 @@
 /**
  * التنفيذ البصري للستايلات — المعرّفات يجب أن تطابق src/lib/styles.ts على جانب التطبيق.
- * (clean-dark / neon-pop / minimal-light)
+ * (clean-dark / neon-pop / minimal-light / collage)
  */
 
 export interface StyleDef {
-  /** تدرج الخلفية (CSS linear-gradient) */
+  /** تدرج الخلفية (CSS linear-gradient) — غير مستخدم في الكولاج */
   background: string;
   /** لون النص الأساسي */
   textColor: string;
@@ -37,6 +37,14 @@ export const STYLES: Record<string, StyleDef> = {
     accentColor: "#b45309",
     decorationColor: "rgba(180, 83, 9, 0.25)",
     shadowColor: "rgba(255, 251, 235, 0.9)",
+  },
+  // كولاج: خلفية ورقة قديمة + عناصر مقصوصة (الرسم في Collage.tsx — مش تدرج)
+  collage: {
+    background: "#ece0c6",
+    textColor: "#f8f4ea",
+    accentColor: "#f0b357",
+    decorationColor: "rgba(176, 137, 84, 0.35)",
+    shadowColor: "rgba(30, 20, 8, 0.9)",
   },
 };
 
