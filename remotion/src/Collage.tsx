@@ -1,15 +1,14 @@
 /**
- * مشاهد الكولاج الورقي — بديل الخلفية المتدرجة في VerticalShort.
+ * مشاهد الكولاج الورقي — ستايل "collage" في VerticalShort.
  *
- * كل قسم في السكريبت = لقطة كاملة لوحدها (مش خريطة ثابتة بتتراكم عليها صور):
- *   - ورقة قديمة (خريطة) كخلفية للشوت
- *   - قطعة أرض/خريطة ممزقة كبيرة تدخل في أول اللقطة
- *   - عناصر ورقية مقصوصة تدخل بترتيب الكلام (كلمة لكل عنصر) من جهات مختلفة
+ * كل قسم في السكريبت = لقطة كاملة لوحدها:
+ *   - ورقة خريطة قديمة ممزقة (شكل ساحلي مختلف لكل مشهد) + دبوس مدينة + خط منقّط
+ *   - قطع كولاج فعلية (تذكرة، شنطة، طيارة، باسبور، دبوس، سهم، ختم) بخلفية شفافة
+ *     وظل ورقي، بتدخل بترتيب الكلام من جهات مختلفة
  *   - كاميرا مقفولة: مفيش زووم ولا بان، بس حياة ورق خفيفة
- *   - خط منقّط بيرسم نفسه بين العناصر
+ *   - التخطيط محسوب جوّه الإطار: مفيش قطعة بتتقطع عند حدود الشاشة
  *
- * مفيش أي صور خارجية — كله CSS/SVG، فالرندر على Actions مش محتاج تحميل أصول.
- * العناصر دي placeholders واضحة لحد ما عناصر Flow الحقيقية تتوفر.
+ * الرسم كله SVG/CSS — مفيش صور خارجية، فالرندر على Actions مش محتاج تحميل أصول.
  */
 
 import React from "react";
@@ -25,12 +24,21 @@ import type { CaptionGroup, ScriptSection } from "./props";
 const PAPER = "#ece0c6";
 const PAPER_DEEP = "#d8c6a6";
 const INK = "#2b2118";
+const CARD = "#fbf4e2";
+
+const FRAME_W = 1080;
+const FRAME_H = 1920;
+const MARGIN = 44;
+const CAPTION_TOP = 1440;
 
 type Word = { word: string; start: number; end: number };
+
+type ObjKind = "ticket" | "bag" | "plane" | "pin" | "arrow" | "passport" | "stamp";
 
 type Piece = {
   key: string;
   label: string;
+  kind: ObjKind;
   x: number;
   y: number;
   w: number;
@@ -38,12 +46,15 @@ type Piece = {
   rot: number;
   at: number;
   dir: number;
-  icon: number;
-  clip: string;
-  land: boolean;
 };
 
-/** مولّد أرقام شبه عشوائي ثابت (نفس البذرة = نفس المشهد في كل رندر) */
+/** كلمات وظيفية مش بتصلح تبقى عنوان قطعة */
+const STOP = [
+  "من", "في", "على", "عشان", "اللي", "لما", "مش", "ما", "إن", "ان", "هو", "هي",
+  "ده", "دي", "بقى", "كمان", "أو", "او", "ثم", "كل", "بعد", "قبل", "زي", "مع",
+  "لو", "إنك", "انك", "اللي", "بس", "غير", "أول", "تاني", "تالتة", "حاجة",
+];
+
 function rng(seed: number): () => number {
   let s = seed >>> 0;
   return () => {
@@ -55,83 +66,147 @@ function rng(seed: number): () => number {
   };
 }
 
-/** حدود ممزقة للورقة (polygon عشوائي حول المحيط) */
+/** حدود ممزقة للورقة */
 function tornClip(rand: () => number): string {
   const pts: string[] = [];
-  let i: number;
-  let f: number;
-  for (i = 0; i <= 4; i++) {
-    f = (i / 4) * 100;
-    pts.push(`${f.toFixed(1)}% ${(1 + rand() * 3.5).toFixed(1)}%`);
+  for (let i = 0; i <= 4; i++) {
+    pts.push(`${((i / 4) * 100).toFixed(1)}% ${(1 + rand() * 3).toFixed(1)}%`);
   }
-  for (i = 0; i <= 4; i++) {
-    f = (i / 4) * 100;
-    pts.push(`${(96.5 + rand() * 3.5).toFixed(1)}% ${f.toFixed(1)}%`);
+  for (let i = 0; i <= 4; i++) {
+    pts.push(`${(97 + rand() * 2.6).toFixed(1)}% ${((i / 4) * 100).toFixed(1)}%`);
   }
-  for (i = 4; i >= 0; i--) {
-    f = (i / 4) * 100;
-    pts.push(`${f.toFixed(1)}% ${(95.5 + rand() * 3.5).toFixed(1)}%`);
+  for (let i = 4; i >= 0; i--) {
+    pts.push(`${((i / 4) * 100).toFixed(1)}% ${(96 + rand() * 3).toFixed(1)}%`);
   }
-  for (i = 4; i >= 0; i--) {
-    f = (i / 4) * 100;
-    pts.push(`${(1 + rand() * 3.5).toFixed(1)}% ${f.toFixed(1)}%`);
+  for (let i = 4; i >= 0; i--) {
+    pts.push(`${(1 + rand() * 2.6).toFixed(1)}% ${((i / 4) * 100).toFixed(1)}%`);
   }
   return `polygon(${pts.join(",")})`;
 }
 
-function nearestWord(words: Word[], at: number): string {
-  if (!words.length) return "";
-  let idx = 0;
-  let bestD = Math.abs(words[0].start - at);
-  for (let i = 0; i < words.length; i++) {
-    const d = Math.abs(words[i].start - at);
-    if (d < bestD) {
-      bestD = d;
-      idx = i;
-    }
+/** كلمة مفهومة (اسم) من كلمات القسم */
+function labelFor(words: Word[], at: number, fallback: string, used: string[]): string {
+  const clean = (w: string) => w.replace(/[؟!.,،؛:«»"()]/g, "").trim();
+  const good = words
+    .map((w) => ({ ...w, word: clean(w.word) }))
+    .filter((w) => w.word.length >= 4 && STOP.indexOf(w.word) < 0);
+  if (!good.length) return clean(fallback).slice(0, 16);
+  const sorted = good.slice().sort((a, b) => Math.abs(a.start - at) - Math.abs(b.start - at));
+  for (const cand of sorted) {
+    if (used.indexOf(cand.word) < 0) return cand.word.slice(0, 16);
   }
-  // كلمة أو كلمتين من نفس اللحظة — أوضح على الشاشة
-  const first = words[idx].word;
-  const second = words[idx + 1] ? words[idx + 1].word : "";
-  const joined = second ? `${first} ${second}` : first;
-  return joined.length <= 16 ? joined : first;
+  return sorted[0].word.slice(0, 16);
 }
 
-function shorten(s: string, max = 16): string {
-  const clean = (s || "").replace(/[؟!.,،؛:]+$/g, "").trim();
-  return clean.length > max ? `${clean.slice(0, max)}…` : clean;
-}
+/** أشكال سواحل مختلفة — خريطة كل مشهد بشكل مختلف */
+const COASTS: string[] = [
+  "M40 150 C 110 90, 200 120, 260 70 C 330 20, 430 60, 470 120 C 520 190, 470 260, 400 300 C 330 340, 250 320, 200 370 C 150 420, 70 400, 40 340 Z",
+  "M60 80 C 150 40, 230 110, 320 90 C 410 70, 470 140, 440 210 C 410 280, 330 280, 290 330 C 240 390, 150 380, 110 330 C 70 280, 20 130, 60 80 Z",
+  "M30 200 C 80 120, 170 140, 220 90 C 280 30, 380 50, 420 110 C 460 170, 520 200, 480 270 C 440 340, 350 330, 300 380 C 240 430, 120 410, 70 350 C 30 300, 10 250, 30 200 Z",
+  "M80 60 C 170 30, 260 80, 340 60 C 420 40, 500 90, 470 160 C 440 230, 360 240, 320 300 C 270 370, 160 380, 100 330 C 40 280, 30 100, 80 60 Z",
+];
 
-/** بناء عناصر مشهد واحد من كلمات القسم نفسه */
-function buildScene(scene: ScriptSection, words: Word[], seed: number): Piece[] {
+const OBJECTS: Record<ObjKind, React.ReactNode> = {
+  ticket: (
+    <>
+      <rect x="18" y="58" width="164" height="84" rx="10" fill={CARD} stroke={INK} strokeWidth="4" />
+      <path d="M18 100 H182" stroke={INK} strokeWidth="2" strokeDasharray="6 6" opacity="0.5" />
+      <circle cx="182" cy="100" r="10" fill={PAPER} stroke={INK} strokeWidth="3" />
+      <circle cx="18" cy="100" r="10" fill={PAPER} stroke={INK} strokeWidth="3" />
+      <path d="M36 80 H96 M36 120 H84" stroke={INK} strokeWidth="4" strokeLinecap="round" opacity="0.65" />
+      <path d="M120 80 H164" stroke={INK} strokeWidth="4" strokeLinecap="round" opacity="0.35" />
+    </>
+  ),
+  bag: (
+    <>
+      <rect x="52" y="70" width="96" height="96" rx="12" fill={CARD} stroke={INK} strokeWidth="4" />
+      <path d="M78 70 V56 a22 22 0 0 1 44 0 V70" fill="none" stroke={INK} strokeWidth="5" />
+      <path d="M52 110 H148" stroke={INK} strokeWidth="3" opacity="0.5" />
+      <rect x="90" y="120" width="20" height="18" rx="4" fill={INK} opacity="0.35" />
+    </>
+  ),
+  plane: (
+    <>
+      <path d="M22 108 L168 66 L120 128 L96 118 Z" fill={CARD} stroke={INK} strokeWidth="4" strokeLinejoin="round" />
+      <path d="M120 128 L108 166 L96 118" fill={CARD} stroke={INK} strokeWidth="4" strokeLinejoin="round" />
+      <path d="M22 108 L96 118" stroke={INK} strokeWidth="3" opacity="0.4" />
+    </>
+  ),
+  pin: (
+    <>
+      <path d="M100 176 C 100 176, 46 116, 46 82 a54 54 0 0 1 108 0 c0 34 -54 94 -54 94 Z" fill={CARD} stroke={INK} strokeWidth="5" />
+      <circle cx="100" cy="82" r="20" fill={PAPER} stroke={INK} strokeWidth="4" />
+    </>
+  ),
+  arrow: (
+    <>
+      <path d="M30 150 L150 60" stroke={INK} strokeWidth="9" strokeLinecap="round" />
+      <path d="M150 60 L112 62 M150 60 L146 98" stroke={INK} strokeWidth="9" strokeLinecap="round" />
+    </>
+  ),
+  passport: (
+    <>
+      <rect x="52" y="46" width="96" height="128" rx="8" fill={CARD} stroke={INK} strokeWidth="4" />
+      <circle cx="100" cy="96" r="22" fill="none" stroke={INK} strokeWidth="4" />
+      <path d="M78 96 H122 M100 74 V118" stroke={INK} strokeWidth="3" opacity="0.6" />
+      <path d="M70 146 H130" stroke={INK} strokeWidth="4" strokeLinecap="round" opacity="0.5" />
+    </>
+  ),
+  stamp: (
+    <>
+      <circle cx="100" cy="100" r="58" fill="none" stroke={INK} strokeWidth="5" strokeDasharray="10 8" />
+      <circle cx="100" cy="100" r="38" fill="none" stroke={INK} strokeWidth="3" opacity="0.6" />
+      <path d="M74 100 H126" stroke={INK} strokeWidth="4" strokeLinecap="round" opacity="0.5" />
+    </>
+  ),
+};
+
+const ObjectView: React.FC<{ kind: ObjKind; size: number }> = ({ kind, size }) => (
+  <svg width={size} height={size} viewBox="0 0 200 200" style={{ display: "block" }}>
+    {OBJECTS[kind]}
+  </svg>
+);
+
+const PaperBackground: React.FC = () => (
+  <AbsoluteFill style={{ backgroundColor: PAPER }}>
+    <AbsoluteFill style={{ background: `radial-gradient(120% 90% at 50% 0%, ${PAPER} 0%, ${PAPER_DEEP} 100%)` }} />
+    <svg width={FRAME_W} height={FRAME_H} viewBox={`0 0 ${FRAME_W} ${FRAME_H}`} style={{ position: "absolute", inset: 0 }}>
+      <defs>
+        <filter id="grain">
+          <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="3" stitchTiles="stitch" />
+          <feColorMatrix type="saturate" values="0" />
+        </filter>
+      </defs>
+      <g stroke="#b9a582" strokeWidth="2" fill="none" opacity="0.32">
+        <path d="M-40 320 C 240 250, 520 400, 1120 300" />
+        <path d="M-40 700 C 300 640, 700 780, 1120 690" />
+        <path d="M-40 1180 C 260 1110, 640 1260, 1120 1150" />
+        <path d="M-40 1600 C 320 1540, 720 1670, 1120 1580" />
+      </g>
+      <rect width={FRAME_W} height={FRAME_H} filter="url(#grain)" opacity="0.06" />
+    </svg>
+    <AbsoluteFill
+      style={{ background: "radial-gradient(80% 60% at 50% 45%, rgba(0,0,0,0) 40%, rgba(60,42,20,0.26) 100%)" }}
+    />
+  </AbsoluteFill>
+);
+
+/** فتحات جاهزة جوّه الإطار — مفيش قطعة بتخرج بره */
+const SLOTS = [
+  { x: 96, y: 330, w: 330, h: 300 },
+  { x: 596, y: 310, w: 330, h: 300 },
+  { x: 130, y: 760, w: 330, h: 300 },
+  { x: 590, y: 740, w: 330, h: 300 },
+  { x: 356, y: 540, w: 330, h: 290 },
+];
+
+const KINDS: ObjKind[] = ["ticket", "bag", "plane", "pin", "arrow", "passport", "stamp"];
+
+function buildPieces(scene: ScriptSection, words: Word[], seed: number): Piece[] {
   const rand = rng(seed);
   const dur = Math.max(0.8, scene.end - scene.start);
-  const n = Math.min(4, Math.max(2, Math.round(dur / 1.4)));
-  const out: Piece[] = [];
-
-  out.push({
-    key: `${scene.name}-land`,
-    label: "",
-    x: 6 + rand() * 5,
-    y: 13 + rand() * 5,
-    w: 82 + rand() * 7,
-    h: 48 + rand() * 7,
-    rot: -2.5 + rand() * 5,
-    at: scene.start + 0.02,
-    dir: 190 + rand() * 50,
-    icon: -1,
-    clip: tornClip(rand),
-    land: true,
-  });
-
-  const slots = [
-    { x: 7, y: 17 },
-    { x: 51, y: 16 },
-    { x: 10, y: 40 },
-    { x: 52, y: 38 },
-    { x: 30, y: 29 },
-  ];
-  // ترتيب عشوائي ثابت للفتحات — عناصر من غير تراكب
+  const n = Math.min(4, Math.max(2, Math.round(dur / 1.5)));
+  const used: string[] = [];
   const order = [0, 1, 2, 3, 4];
   for (let k = order.length - 1; k > 0; k--) {
     const j = Math.floor(rand() * (k + 1));
@@ -139,108 +214,41 @@ function buildScene(scene: ScriptSection, words: Word[], seed: number): Piece[] 
     order[k] = order[j];
     order[j] = tmp;
   }
+  const out: Piece[] = [];
   for (let i = 0; i < n; i++) {
     const at = scene.start + 0.3 + ((i + 1) * (dur * 0.6)) / n;
-    const label = shorten(nearestWord(words, at) || scene.text);
-    const quad = Math.floor(rand() * 4);
-    const dir = [0, 90, 180, 270][quad] + (rand() * 30 - 15);
-    const slot = slots[order[i % slots.length]];
+    const label = labelFor(words, at, scene.text, used);
+    used.push(label);
+    const kind = KINDS[Math.floor(rand() * KINDS.length)];
+    const slot = SLOTS[order[i % SLOTS.length]];
     out.push({
       key: `${scene.name}-el${i}`,
       label,
-      x: slot.x + rand() * 3,
-      y: slot.y + rand() * 3,
-      w: 300 + rand() * 90,
-      h: 205 + rand() * 60,
-      rot: -7 + rand() * 14,
+      kind,
+      x: slot.x,
+      y: slot.y,
+      w: slot.w,
+      h: slot.h,
+      rot: -6 + rand() * 12,
       at,
-      dir,
-      icon: i % 4,
-      clip: tornClip(rand),
-      land: false,
+      dir: [0, 90, 180, 270][Math.floor(rand() * 4)] + (rand() * 24 - 12),
     });
   }
   return out;
 }
 
-const ICONS: string[] = ["pin", "arrow", "ring", "star"];
-
-const Icon: React.FC<{ kind: number; size: number }> = ({ kind, size }) => {
-  const name = ICONS[kind % ICONS.length];
-  const stroke = INK;
-  return (
-    <svg width={size} height={size} viewBox="0 0 64 64" fill="none">
-      {name === "pin" ? (
-        <>
-          <circle cx="32" cy="26" r="12" stroke={stroke} strokeWidth="5" />
-          <path d="M32 38 L32 56" stroke={stroke} strokeWidth="5" strokeLinecap="round" />
-        </>
-      ) : null}
-      {name === "arrow" ? (
-        <>
-          <path d="M10 46 L52 18" stroke={stroke} strokeWidth="5" strokeLinecap="round" />
-          <path d="M52 18 L36 18 M52 18 L50 34" stroke={stroke} strokeWidth="5" strokeLinecap="round" />
-        </>
-      ) : null}
-      {name === "ring" ? (
-        <>
-          <circle cx="32" cy="32" r="18" stroke={stroke} strokeWidth="5" />
-          <circle cx="32" cy="32" r="6" fill={stroke} />
-        </>
-      ) : null}
-      {name === "star" ? (
-        <path
-          d="M32 8 L39 25 L57 27 L43 39 L47 56 L32 47 L17 56 L21 39 L7 27 L25 25 Z"
-          stroke={stroke}
-          strokeWidth="4"
-          strokeLinejoin="round"
-        />
-      ) : null}
-    </svg>
-  );
-};
-
-const PaperBackground: React.FC = () => (
-  <AbsoluteFill style={{ backgroundColor: PAPER }}>
-    <AbsoluteFill style={{ background: `radial-gradient(120% 90% at 50% 0%, ${PAPER} 0%, ${PAPER_DEEP} 100%)` }} />
-    <svg width="1080" height="1920" viewBox="0 0 1080 1920" style={{ position: "absolute", inset: 0 }}>
-      <defs>
-        <filter id="grain">
-          <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="3" stitchTiles="stitch" />
-          <feColorMatrix type="saturate" values="0" />
-        </filter>
-      </defs>
-      <g stroke="#b9a582" strokeWidth="2" fill="none" opacity="0.35">
-        <path d="M-40 320 C 240 250, 520 400, 1120 300" />
-        <path d="M-40 700 C 300 640, 700 780, 1120 690" />
-        <path d="M-40 1180 C 260 1110, 640 1260, 1120 1150" />
-        <path d="M-40 1600 C 320 1540, 720 1670, 1120 1580" />
-        <path d="M240 -40 C 300 380, 200 900, 320 1960" />
-        <path d="M700 -40 C 760 420, 660 980, 780 1960" />
-      </g>
-      <rect width="1080" height="1920" filter="url(#grain)" opacity="0.06" />
-    </svg>
-    <AbsoluteFill
-      style={{
-        background: "radial-gradient(80% 60% at 50% 45%, rgba(0,0,0,0) 40%, rgba(60,42,20,0.28) 100%)",
-      }}
-    />
-  </AbsoluteFill>
-);
-
-const PieceView: React.FC<{ piece: Piece; t: number; frame: number; fps: number; accent: string }> = ({
+const PieceView: React.FC<{ piece: Piece; t: number; frame: number; fps: number }> = ({
   piece,
   t,
   frame,
   fps,
-  accent,
 }) => {
   const localFrame = frame - Math.round(piece.at * fps);
   const enter = spring({ frame: localFrame, fps, config: { damping: 200, mass: 0.75 } });
   const rad = (piece.dir * Math.PI) / 180;
-  const dx = (1 - enter) * 1300 * Math.cos(rad);
-  const dy = (1 - enter) * 1300 * Math.sin(rad);
-  const wobble = Math.sin(t * 1.1 + piece.x) * 0.35;
+  const dx = (1 - enter) * 1250 * Math.cos(rad);
+  const dy = (1 - enter) * 1250 * Math.sin(rad);
+  const wobble = Math.sin(t * 1.05 + piece.x) * 0.4;
   const rot = piece.rot + (1 - enter) * -14 + wobble;
   const opacity = interpolate(enter, [0, 0.35], [0, 1], { extrapolateRight: "clamp" });
 
@@ -248,57 +256,37 @@ const PieceView: React.FC<{ piece: Piece; t: number; frame: number; fps: number;
     <div
       style={{
         position: "absolute",
-        left: `${piece.x}%`,
-        top: `${piece.y}%`,
-        width: piece.land ? `${piece.w}%` : piece.w,
-        height: piece.land ? `${piece.h}%` : piece.h,
+        left: piece.x,
+        top: piece.y,
+        width: piece.w,
+        height: piece.h,
         opacity,
         transform: `translate(${dx}px, ${dy}px) rotate(${rot}deg)`,
-        clipPath: piece.clip,
-        background: piece.land
-          ? "linear-gradient(150deg, #f6ecd6 0%, #e3d3b2 55%, #cdb894 100%)"
-          : "linear-gradient(160deg, #fffdf6 0%, #f3e8d1 70%, #e2d2b4 100%)",
-        boxShadow: piece.land
-          ? "0 26px 48px rgba(58,40,16,0.30)"
-          : "0 20px 36px rgba(58,40,16,0.34)",
         display: "flex",
         flexDirection: "column",
         alignItems: "center",
         justifyContent: "center",
-        gap: 10,
-        padding: piece.land ? 30 : 18,
-        boxSizing: "border-box",
+        filter: "drop-shadow(0 16px 18px rgba(58,40,16,0.42))",
       }}
     >
-      {piece.land ? (
-        <svg width="100%" height="100%" viewBox="0 0 700 500" style={{ position: "absolute", inset: 0, opacity: 0.5 }}>
-          <g stroke="#a88f6a" strokeWidth="2.5" fill="none" strokeDasharray="10 12">
-            <path d="M60 380 C 180 300, 220 200, 360 180 C 470 165, 560 240, 640 200" />
-          </g>
-          <g fill="#c7b08a" opacity="0.55">
-            <circle cx="150" cy="300" r="7" />
-            <circle cx="360" cy="180" r="7" />
-            <circle cx="600" cy="230" r="7" />
-          </g>
-        </svg>
-      ) : null}
-      {!piece.land && piece.icon >= 0 ? <Icon kind={piece.icon} size={46} /> : null}
-      {piece.label ? (
-        <div
-          dir="rtl"
-          style={{
-            fontFamily: "Cairo, system-ui, sans-serif",
-            fontWeight: 900,
-            fontSize: piece.land ? 40 : 44,
-            lineHeight: 1.25,
-            color: INK,
-            textAlign: "center",
-            textShadow: `0 2px 0 ${accent}22`,
-          }}
-        >
-          {piece.label}
-        </div>
-      ) : null}
+      <ObjectView kind={piece.kind} size={Math.min(piece.w, piece.h) * 0.62} />
+      <div
+        dir="rtl"
+        style={{
+          marginTop: -6,
+          padding: "8px 18px",
+          background: CARD,
+          clipPath: tornClip(rng(piece.label.length * 97 + piece.x)),
+          fontFamily: "Cairo, system-ui, sans-serif",
+          fontWeight: 900,
+          fontSize: 40,
+          lineHeight: 1.2,
+          color: INK,
+          textAlign: "center",
+        }}
+      >
+        {piece.label}
+      </div>
     </div>
   );
 };
@@ -312,7 +300,6 @@ export const PaperStage: React.FC<{
   const { fps } = useVideoConfig();
   const t = frame / fps;
 
-  const accent = "#1f3b5c";
   const visible = sections.filter((s) => t >= s.start - 0.35 && t <= s.end + 0.2);
 
   return (
@@ -323,30 +310,74 @@ export const PaperStage: React.FC<{
           .filter((g) => g.section === scene.name)
           .reduce<Word[]>((acc, g) => acc.concat(g.words), []);
         const seed = Math.round(scene.start * 1000) + idx * 17 + scene.name.length * 31;
-        const pieces = buildScene(scene, words, seed);
+        const rand = rng(seed + 5);
+        const pieces = buildPieces(scene, words, seed);
+        const coast = COASTS[Math.floor(rand() * COASTS.length)];
+        const plateRot = -2 + rand() * 4;
         const fadeOut = interpolate(t, [scene.end - 0.22, scene.end + 0.1], [1, 0], {
           extrapolateLeft: "clamp",
           extrapolateRight: "clamp",
         });
-        const draw = interpolate(t, [scene.start, scene.start + Math.max(1.2, (scene.end - scene.start) * 0.7)], [0, 1], {
-          extrapolateLeft: "clamp",
-          extrapolateRight: "clamp",
-        });
+        const draw = interpolate(
+          t,
+          [scene.start, scene.start + Math.max(1.2, (scene.end - scene.start) * 0.7)],
+          [0, 1],
+          { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
+        );
+
+        const plateW = FRAME_W - MARGIN * 2;
+        const plateH = 1060;
+        const plateX = MARGIN;
+        const plateY = 220;
+
         return (
           <AbsoluteFill key={scene.name} style={{ opacity: fadeOut }}>
-            <svg width="1080" height="1920" viewBox="0 0 1080 1920" style={{ position: "absolute", inset: 0 }}>
+            {/* ورقة الخريطة — شكل ساحلي مختلف لكل مشهد */}
+            <div
+              style={{
+                position: "absolute",
+                left: plateX,
+                top: plateY,
+                width: plateW,
+                height: plateH,
+                transform: `rotate(${plateRot}deg)`,
+                clipPath: tornClip(rng(seed + 11)),
+                background: "linear-gradient(150deg, #f7eed8 0%, #e6d7b6 55%, #cfbb98 100%)",
+                boxShadow: "0 26px 50px rgba(58,40,16,0.30)",
+              }}
+            >
+              <svg width={plateW} height={plateH} viewBox="0 0 600 520" style={{ position: "absolute", inset: 0 }}>
+                <path d={coast} fill="#e9dcc0" stroke="#a88f6a" strokeWidth="3" strokeDasharray="0" opacity="0.9" />
+                <path d={coast} fill="none" stroke="#8a6f47" strokeWidth="2" opacity="0.5" transform="translate(10,8)" />
+                <g fill="#b99f78" opacity="0.55">
+                  <circle cx="180" cy="200" r="6" />
+                  <circle cx="330" cy="150" r="6" />
+                  <circle cx="260" cy="300" r="6" />
+                </g>
+              </svg>
+            </div>
+
+            {/* خط السفر المنقّط */}
+            <svg
+              width={FRAME_W}
+              height={FRAME_H}
+              viewBox={`0 0 ${FRAME_W} ${FRAME_H}`}
+              style={{ position: "absolute", inset: 0 }}
+            >
               <path
-                d="M240 620 C 380 780, 560 700, 760 980"
+                d="M210 700 C 380 620, 560 780, 800 690"
                 stroke="#8a6f47"
                 strokeWidth="5"
                 strokeDasharray="14 16"
                 fill="none"
-                strokeDashoffset={360 * (1 - draw)}
+                strokeDashoffset={420 * (1 - draw)}
                 opacity="0.85"
               />
+              <circle cx="800" cy="690" r="9" fill="#8a6f47" opacity={draw} />
             </svg>
+
             {pieces.map((p) => (
-              <PieceView key={p.key} piece={p} t={t} frame={frame} fps={fps} accent={accent} />
+              <PieceView key={p.key} piece={p} t={t} frame={frame} fps={fps} />
             ))}
           </AbsoluteFill>
         );
