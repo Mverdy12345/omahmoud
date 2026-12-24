@@ -116,7 +116,25 @@ def generate_narration(work_dir: str, script: str, voice: str, job_id: str) -> D
         # edge-tts (واجهة sync عبر asyncio.run)
         import asyncio
 
-        asyncio.run(_edge_tts(text, voice or VOICE_FALLBACK, raw_path))
+        _voice = voice or VOICE_FALLBACK
+        _attempts = int(os.environ.get("TTS_RETRIES", "5"))
+        _last_err = None
+        import time as _time
+        for _i in range(_attempts):
+            try:
+                if os.path.exists(raw_path):
+                    os.remove(raw_path)
+                asyncio.run(_edge_tts(text, _voice, raw_path))
+                if os.path.exists(raw_path) and os.path.getsize(raw_path) >= 512:
+                    _last_err = None
+                    break
+                _last_err = "empty audio file"
+            except Exception as _e:  # noqa: BLE001
+                _last_err = _e
+            _time.sleep(min(30, 2 ** _i) + 2)
+            print("[tts] retry %d/%d for %s: %s" % (_i + 1, _attempts, name, _last_err))
+        if _last_err is not None:
+            dbm.fail_fast("audio generation failed for %s: %s" % (name, _last_err), job_id)
         if not os.path.exists(raw_path) or os.path.getsize(raw_path) < 512:
             dbm.fail_fast(f"فشل توليد الصوت للقسم {name}", job_id)
 
