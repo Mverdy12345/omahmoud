@@ -208,11 +208,11 @@ const PaperBackground: React.FC = () => (
 
 /** فتحات جاهزة جوّه الإطار — مفيش قطعة بتخرج بره */
 const SLOTS = [
-  { x: 96, y: 330, w: 330, h: 300 },
-  { x: 596, y: 310, w: 330, h: 300 },
-  { x: 130, y: 760, w: 330, h: 300 },
-  { x: 590, y: 740, w: 330, h: 300 },
-  { x: 356, y: 540, w: 330, h: 290 },
+  { x: 66, y: 330, w: 410, h: 400 },
+  { x: 600, y: 312, w: 410, h: 400 },
+  { x: 96, y: 800, w: 410, h: 400 },
+  { x: 596, y: 792, w: 410, h: 400 },
+  { x: 336, y: 556, w: 410, h: 392 },
 ];
 
 const KINDS: ObjKind[] = ["ticket", "bag", "plane", "pin", "arrow", "passport", "stamp"];
@@ -286,7 +286,7 @@ const PieceView: React.FC<{ piece: Piece; t: number; frame: number; fps: number 
         filter: "drop-shadow(0 16px 18px rgba(58,40,16,0.42))",
       }}
     >
-      <ObjectView kind={piece.kind} size={Math.min(piece.w, piece.h) * 0.82} />
+      <ObjectView kind={piece.kind} size={Math.min(piece.w, piece.h) * 0.72} />
       <div
         dir="rtl"
         style={{
@@ -298,7 +298,7 @@ const PieceView: React.FC<{ piece: Piece; t: number; frame: number; fps: number 
           clipPath: tornClip(rng(piece.label.length * 97 + piece.x)),
           fontFamily: "Cairo, system-ui, sans-serif",
           fontWeight: 900,
-          fontSize: piece.label.length > 9 ? 30 : 38,
+          fontSize: piece.label.length > 9 ? 38 : 46,
           lineHeight: 1.2,
           color: INK,
           textAlign: "center",
@@ -369,8 +369,8 @@ export const PaperStage: React.FC<{
               }}
             >
               <svg width={plateW} height={plateH} viewBox="0 0 600 520" style={{ position: "absolute", inset: 0 }}>
-                <path d={coast} fill="#e9dcc0" stroke="#a88f6a" strokeWidth="3" strokeDasharray="0" opacity="0.9" />
-                <path d={coast} fill="none" stroke="#8a6f47" strokeWidth="2" opacity="0.5" transform="translate(10,8)" />
+                <path d={coast} fill="#e3d2ad" stroke="#6f5734" strokeWidth="5" opacity="0.95" />
+                <path d={coast} fill="none" stroke="#4a3a20" strokeWidth="2" opacity="0.35" transform="translate(12,10)" />
                 <g fill="#b99f78" opacity="0.55">
                   <circle cx="180" cy="200" r="6" />
                   <circle cx="330" cy="150" r="6" />
