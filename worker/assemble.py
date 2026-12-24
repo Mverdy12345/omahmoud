@@ -124,6 +124,10 @@ def group_words(words: List[Dict[str, Any]], sections: List[Dict[str, Any]]) -> 
     section_of = None
 
     def section_for(t: float) -> str:
+        # الأول القسم اللي الكلمة جوّاه بالظبط، وبعدها نوسّع هامش نصف ثانية
+        for sec in sections:
+            if sec["start"] - 0.001 <= t < sec["end"]:
+                return sec["name"]
         for sec in sections:
             if sec["start"] - 0.001 <= t < sec["end"] + 0.5:
                 return sec["name"]
