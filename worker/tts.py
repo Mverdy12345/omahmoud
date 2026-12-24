@@ -116,11 +116,11 @@ def generate_narration(work_dir: str, script: str, voice: str, job_id: str) -> D
         # edge-tts (واجهة sync عبر asyncio.run)
         import asyncio
 
-        if made: _time.sleep(float(os.environ.get("TTS_GAP_SEC", "4")))
         _voice = voice or VOICE_FALLBACK
         _attempts = int(os.environ.get("TTS_RETRIES", "5"))
         _last_err = None
         import time as _time
+        if made: _time.sleep(float(os.environ.get("TTS_GAP_SEC", "4")))
         for _i in range(_attempts):
             try:
                 if os.path.exists(raw_path):
