@@ -335,7 +335,7 @@ function buildPieces(
       w: slot.w,
       h: slot.h,
       rot: -5 + rand() * 10,
-      at: h.start,
+      at: i === 0 ? Math.min(h.start, scene.start - 0.3) : h.start,
       dir: dirs[i % dirs.length] + (rand() * 18 - 9),
     };
   });
@@ -471,7 +471,7 @@ export const PaperStage: React.FC<{
               >
                 <defs>
                   <pattern id={`hatch-${scene.name}`} width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(38)">
-                    <line x1="0" y1="0" x2="0" y2="9" stroke="#c2a97f" strokeWidth="1.1" opacity="0.55" />
+                    <line x1="0" y1="0" x2="0" y2="9" stroke="#a98e63" strokeWidth="1.2" opacity="0.7" />
                   </pattern>
                 </defs>
                 {/* شبكة إحداثيات ورقية */}
@@ -484,9 +484,9 @@ export const PaperStage: React.FC<{
                   ))}
                 </g>
                 <g transform="translate(90,10) scale(0.7)">
-                  <path d={coast} fill="#ecdcb6" stroke="none" />
+                  <path d={coast} fill="#e2cfa4" stroke="none" />
                   <path d={coast} fill={`url(#hatch-${scene.name})`} stroke="none" />
-                  <path d={coast} fill="none" stroke="#6f5734" strokeWidth="6" strokeLinejoin="round" />
+                  <path d={coast} fill="none" stroke="#5d4726" strokeWidth="7" strokeLinejoin="round" />
                   <path d={coast} fill="none" stroke="#3f3117" strokeWidth="1.6" strokeLinejoin="round" opacity="0.75" />
                   <path d={coast} fill="none" stroke="#a58a5f" strokeWidth="1.2" opacity="0.5" transform="translate(11,9)" />
                   <g>
