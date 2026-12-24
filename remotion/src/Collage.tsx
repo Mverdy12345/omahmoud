@@ -14,8 +14,10 @@
 import React from "react";
 import {
   AbsoluteFill,
+  Img,
   interpolate,
   spring,
+  staticFile,
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
@@ -162,10 +164,22 @@ const OBJECTS: Record<ObjKind, React.ReactNode> = {
   ),
 };
 
+/** صور العناصر الحقيقية — اتولّدت على Flow واتقصّت بخلفية شفافة في remotion/public/elements */
+const ELEMENT_SRC: Record<ObjKind, string> = {
+  ticket: "elements/ticket.png",
+  bag: "elements/suitcase.png",
+  plane: "elements/plane.png",
+  pin: "elements/pin.png",
+  arrow: "elements/arrow.png",
+  passport: "elements/passport.png",
+  stamp: "elements/stamp.png",
+};
+
 const ObjectView: React.FC<{ kind: ObjKind; size: number }> = ({ kind, size }) => (
-  <svg width={size} height={size} viewBox="0 0 200 200" style={{ display: "block" }}>
-    {OBJECTS[kind]}
-  </svg>
+  <Img
+    src={staticFile(ELEMENT_SRC[kind])}
+    style={{ display: "block", maxWidth: size, maxHeight: size, objectFit: "contain" }}
+  />
 );
 
 const PaperBackground: React.FC = () => (
@@ -272,7 +286,7 @@ const PieceView: React.FC<{ piece: Piece; t: number; frame: number; fps: number 
         filter: "drop-shadow(0 16px 18px rgba(58,40,16,0.42))",
       }}
     >
-      <ObjectView kind={piece.kind} size={Math.min(piece.w, piece.h) * 0.62} />
+      <ObjectView kind={piece.kind} size={Math.min(piece.w, piece.h) * 0.82} />
       <div
         dir="rtl"
         style={{
