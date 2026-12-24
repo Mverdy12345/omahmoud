@@ -148,3 +148,5 @@ jobs:
         if: failure()
         env:
           GH_TOKEN: ${{ github.token }}
+        run: |
+          python worker/finalize.py failed "$JOB_ID" "فشل الرندر — راجع لوج التشغيل في Actions" || true
