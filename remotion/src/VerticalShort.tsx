@@ -25,6 +25,7 @@ import {
 import { loadFont } from "@remotion/google-fonts/Cairo";
 import type { CaptionGroup, RenderProps } from "./props";
 import { getStyle } from "./styles";
+import { PaperStage } from "./Collage";
 
 const { fontFamily } = loadFont("normal", {
   weights: ["400", "700", "900"],
@@ -64,11 +65,7 @@ export const VerticalShort: React.FC<RenderProps> = ({
   const inHook = Boolean(hookSection && t < hookSection.end + 0.15);
   const inCta = Boolean(ctaSection && t >= ctaSection.start);
 
-  // الخلفية: تدرج + تكبير بطيء + أشكال تزيينية متحركة
-  const bgScale = interpolate(t, [0, Math.max(durationSec, 1)], [1.02, 1.12], {
-    extrapolateRight: "clamp",
-  });
-  const decoDrift = Math.sin(t * 0.9) * 40;
+  // الخلفية بقت كولاج ورقي (PaperStage) — كاميرا مقفولة، مفيش زووم
 
   // دخول كارت الهوك
   const hookSpring = spring({ frame, fps, config: { damping: 200, mass: 0.8 } });
@@ -109,48 +106,33 @@ export const VerticalShort: React.FC<RenderProps> = ({
 
   return (
     <AbsoluteFill style={{ backgroundColor: "#000" }}>
-      {/* الخلفية المتدرجة */}
-      <AbsoluteFill style={{ background: s.background, transform: `scale(${bgScale})` }} />
-
-      {/* أشكال تزيينية متحركة */}
-      <AbsoluteFill style={{ justifyContent: "center", alignItems: "center", overflow: "hidden" }}>
-        <div
-          style={{
-            position: "absolute",
-            width: 900,
-            height: 900,
-            borderRadius: "50%",
-            background: s.decorationColor,
-            filter: "blur(120px)",
-            top: -260 - decoDrift,
-            left: -180,
-          }}
-        />
-        <div
-          style={{
-            position: "absolute",
-            width: 700,
-            height: 700,
-            borderRadius: "50%",
-            background: s.decorationColor,
-            filter: "blur(140px)",
-            bottom: -220 + decoDrift,
-            right: -160,
-          }}
-        />
-      </AbsoluteFill>
+      {/* مشاهد الكولاج الورقي (بدل الخلفية المتدرجة) */}
+      <PaperStage styleId={style} sections={sections} groups={groups} />
 
       {/* كارت الهوك */}
       {inHook && hook ? (
         <AbsoluteFill
           style={{
-            flexDirection: "row",
             justifyContent: "center",
             alignItems: "center",
-            padding: "0 90px",
+            padding: "0 60px",
             opacity: hookOpacity,
           }}
         >
+          <div
+            dir="rtl"
+            style={{
+              display: "flex",
+              flexDirection: "row",
+              alignItems: "center",
+              background: "rgba(14,18,26,0.92)",
+              borderRadius: 34,
+              padding: "52px 42px",
+              boxShadow: "0 28px 60px rgba(30,20,8,0.45)",
+              border: "1px solid rgba(255,255,255,0.10)",
+              maxWidth: 960,
+            }}
+          >
           <div
             style={{
               width: 18,
@@ -177,6 +159,7 @@ export const VerticalShort: React.FC<RenderProps> = ({
           >
             {hook}
           </h1>
+          </div>
         </AbsoluteFill>
       ) : null}
 
@@ -232,6 +215,10 @@ export const VerticalShort: React.FC<RenderProps> = ({
               justifyContent: "center",
               alignItems: "center",
               gap: "6px 18px",
+              background: "rgba(12,16,24,0.82)",
+              borderRadius: 26,
+              padding: "22px 34px",
+              boxShadow: "0 18px 40px rgba(30,20,8,0.35)",
               fontFamily,
               fontWeight: 700,
               fontSize: CAPTION_SIZE,
