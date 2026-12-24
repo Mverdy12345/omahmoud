@@ -359,7 +359,7 @@ const PieceView: React.FC<{ piece: Piece; t: number; frame: number; fps: number 
         filter: "drop-shadow(0 26px 30px rgba(58,40,16,0.5))",
       }}
     >
-      <ObjectView kind={piece.kind} size={Math.min(piece.w, piece.h) * 0.8} />
+      <ObjectView kind={piece.kind} size={Math.min(piece.w, piece.h) * 0.95} />
       {piece.label ? (
       <div
         dir="rtl"
@@ -465,7 +465,7 @@ export const PaperStage: React.FC<{
               <svg
                 width={plateW}
                 height={plateH}
-                viewBox="0 0 600 520"
+                viewBox="0 0 600 620"
                 preserveAspectRatio="xMidYMid meet"
                 style={{ position: "absolute", inset: 0 }}
               >
@@ -492,12 +492,14 @@ export const PaperStage: React.FC<{
                     <line key={`v${x}`} x1={x} y1="0" x2={x} y2="520" />
                   ))}
                 </g>
-                <g transform="translate(90,10) scale(0.7)" filter={`url(#cutShadow-${scene.name})`}>
+                <g transform="translate(45,-6) scale(0.85)">
+                  {/* ظل الورقة المقطوعة */}
+                  <path d={coast} fill="#3a2610" opacity="0.32" transform="translate(12,16)" />
                   <path d={coast} fill={`url(#fiber-${scene.name})`} stroke="none" />
                   <path d={coast} fill={`url(#hatch-${scene.name})`} stroke="none" />
                   <path d={coast} fill="none" stroke="#5d4726" strokeWidth="5" strokeLinejoin="round" />
                   <path d={coast} fill="none" stroke="#faf2dd" strokeWidth="2" strokeLinejoin="round" opacity="0.8" transform="translate(-3,-3)" />
-                  <path d={coast} fill="none" stroke="#a58a5f" strokeWidth="1.2" opacity="0.45" transform="translate(11,9)" />
+                  <path d={coast} fill="none" stroke="#a58a5f" strokeWidth="1.2" opacity="0.45" transform="translate(9,7)" />
                   <g>
                     {[
                       { x: 250, y: 236 },
