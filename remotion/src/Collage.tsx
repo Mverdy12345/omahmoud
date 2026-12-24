@@ -36,7 +36,7 @@ const CAPTION_TOP = 1440;
 
 type Word = { word: string; start: number; end: number };
 
-type ObjKind = "ticket" | "bag" | "plane" | "pin" | "arrow" | "passport" | "stamp";
+type ObjKind = "ticket" | "bag" | "plane" | "pin" | "arrow" | "passport" | "stamp" | "wallet";
 
 type Piece = {
   key: string;
@@ -90,17 +90,70 @@ function tornClip(rand: () => number): string {
 }
 
 /** كلمة مفهومة (اسم) من كلمات القسم */
-function labelFor(words: Word[], at: number, fallback: string, used: string[]): string {
-  const clean = (w: string) => w.replace(/[؟!.,،؛:«»"()]/g, "").trim();
-  const good = words
-    .map((w) => ({ ...w, word: clean(w.word) }))
-    .filter((w) => w.word.length >= 4 && STOP.indexOf(w.word) < 0);
-  if (!good.length) return "";
-  const sorted = good.slice().sort((a, b) => Math.abs(a.start - at) - Math.abs(b.start - at));
-  for (const cand of sorted) {
-    if (used.indexOf(cand.word) < 0) return cand.word.slice(0, 16);
+/** قاموس المعاني: الكلمة اللي بتتقال بتحدد العنصر اللي يدخل معاها */
+const SEM: { kind: ObjKind; words: string[] }[] = [
+  {
+    kind: "wallet",
+    words: ["فلوس", "فلوسك", "جنيه", "مصاري", "ميزانية", "سعر", "السعر", "أسعار", "رخيص",
+            "رخيصة", "غالي", "غالية", "تكلفة", "دفع", "تدفع", "مصاريف", "مبلغ", "قروش"],
+  },
+  {
+    kind: "passport",
+    words: ["باسبور", "جواز", "أوراق", "أوراقك", "ورق", "فيزا", "تأشيرة", "نسخة", "هوية",
+            "تصريح"],
+  },
+  {
+    kind: "ticket",
+    words: ["تذكرة", "تذاكر", "حجز", "احجز", "محجوز", "موعد", "مواعيد", "بوردنغ", "رحلة"],
+  },
+  {
+    kind: "plane",
+    words: ["طيران", "مطار", "طيارة", "طايرة", "تسافر", "سافر", "السفر", "سفر", "رحلتك",
+            "بلاد", "بلد"],
+  },
+  {
+    kind: "pin",
+    words: ["مكان", "مدينة", "قريب", "قريبة", "هنا", "هناك", "الخريطة", "خريطة", "وجهة"],
+  },
+  {
+    kind: "bag",
+    words: ["شنطة", "حقيبة", "هدوم", "لبس", "عفش", "أمتعة", "متعة"],
+  },
+  {
+    kind: "stamp",
+    words: ["وقت", "بدرى", "بدري", "متأخر", "فترة", "شهر", "أسبوع", "يوم", "النهارده", "بعدين"],
+  },
+  {
+    kind: "arrow",
+    words: ["ابدأ", "تبدأ", "خطوة", "الطريق", "روح", "امشي", "كمل", "اختار"],
+  },
+];
+
+/** تطبيع للمقارنة: تشكيل وألف/ياء/تاء مربوطة */
+function normWord(w: string): string {
+  return w
+    .replace(/[^\u0621-\u064A]/g, "")
+    .replace(/[أإآٱ]/g, "ا")
+    .replace(/ى/g, "ي")
+    .replace(/ة/g, "ه");
+}
+
+function semanticFor(word: string): ObjKind | null {
+  const n = normWord(word);
+  if (n.length < 3) return null;
+  for (const entry of SEM) {
+    for (const w of entry.words) {
+      const nw = normWord(w);
+      if (n === nw) return entry.kind;
+    }
   }
-  return "";
+  for (const entry of SEM) {
+    for (const w of entry.words) {
+      const nw = normWord(w);
+      if (nw.length >= 4 && (n.startsWith(nw) || nw.startsWith(n))) return entry.kind;
+    }
+  }
+  return null;
 }
 
 /** أشكال سواحل مختلفة — خريطة كل مشهد بشكل مختلف */
@@ -175,6 +228,7 @@ const ELEMENT_SRC: Record<ObjKind, string> = {
   arrow: "elements/arrow.png",
   passport: "elements/passport.png",
   stamp: "elements/stamp.png",
+  wallet: "elements/wallet.png",
 };
 
 const ObjectView: React.FC<{ kind: ObjKind; size: number }> = ({ kind, size }) => (
@@ -233,10 +287,26 @@ function buildPieces(
   slots: { x: number; y: number; w: number; h: number }[] = SLOTS
 ): Piece[] {
   const rand = rng(seed);
-  const dur = Math.max(0.8, scene.end - scene.start);
-  const n = Math.min(slots === SLOTS ? 4 : 3, Math.max(3, Math.round(dur / 1.4)));
-  const used: string[] = [];
-  const usedKinds: ObjKind[] = [];
+  const clean = (w: string) => w.replace(/[؟!.,،؛:«»"()]/g, "").trim();
+
+  // كل عنصر مربوط بمعنى الكلمة اللي بتتقال في اللحظة دي
+  const hits: { word: string; start: number; kind: ObjKind }[] = [];
+  const seenKinds: ObjKind[] = [];
+  for (const w of words) {
+    const kind = semanticFor(w.word);
+    if (!kind) continue;
+    if (seenKinds.indexOf(kind) >= 0) continue;
+    seenKinds.push(kind);
+    hits.push({ word: clean(w.word), start: w.start, kind });
+    if (hits.length >= 4) break;
+  }
+
+  // مشهد مفيهوش ولا كلمة معنى: عناصر السفر الأساسية من غير كارت (مش ديكور عشوائي)
+  if (!hits.length) {
+    hits.push({ word: "", start: scene.start + 0.15, kind: "plane" });
+    hits.push({ word: "", start: scene.start + 0.5, kind: "pin" });
+  }
+
   const order = slots.map((_, i) => i);
   for (let k = order.length - 1; k > 0; k--) {
     const j = Math.floor(rand() * (k + 1));
@@ -244,34 +314,31 @@ function buildPieces(
     order[k] = order[j];
     order[j] = tmp;
   }
-  const out: Piece[] = [];
-  for (let i = 0; i < n; i++) {
-    // كل عناصر المشهد تدخل في أول ~1.5 ثانية بترتيب الكلام، وتفضل ثابتة
-    const step = Math.min(0.3, Math.max(0.16, (dur * 0.18) / n));
-    // أول قطعة تدخل مع ظهور الورقة نفسها، والباقي بسرعة — مفيش مشهد فاضي
-    const at = scene.start - 0.4 + i * step;
-    const label = labelFor(words, at, scene.text, used);
-    if (label) used.push(label);
-    const pool = KINDS.filter((k) => usedKinds.indexOf(k) < 0);
-    const kind = label
-      ? (pool.length ? pool[Math.floor(rand() * pool.length)] : KINDS[Math.floor(rand() * KINDS.length)])
-      : ((["pin", "arrow", "stamp"] as ObjKind[]).filter((k) => usedKinds.indexOf(k) < 0)[0] || "stamp");
-    usedKinds.push(kind);
+
+  // اتجاهات دخول متنوعة من غير تكرار جوه المشهد
+  const dirs = [0, 90, 180, 270];
+  for (let k = dirs.length - 1; k > 0; k--) {
+    const j = Math.floor(rand() * (k + 1));
+    const tmp = dirs[k];
+    dirs[k] = dirs[j];
+    dirs[j] = tmp;
+  }
+
+  return hits.map((h, i) => {
     const slot = slots[order[i % slots.length]];
-    out.push({
+    return {
       key: `${scene.name}-el${i}`,
-      label,
-      kind,
+      label: h.word,
+      kind: h.kind,
       x: slot.x,
       y: slot.y,
       w: slot.w,
       h: slot.h,
-      rot: -6 + rand() * 12,
-      at,
-      dir: [0, 90, 180, 270][Math.floor(rand() * 4)] + (rand() * 24 - 12),
-    });
-  }
-  return out;
+      rot: -5 + rand() * 10,
+      at: h.start,
+      dir: dirs[i % dirs.length] + (rand() * 18 - 9),
+    };
+  });
 }
 
 const PieceView: React.FC<{ piece: Piece; t: number; frame: number; fps: number }> = ({
@@ -402,14 +469,38 @@ export const PaperStage: React.FC<{
                 preserveAspectRatio="xMidYMid meet"
                 style={{ position: "absolute", inset: 0 }}
               >
-                <g transform="translate(90,10) scale(0.7)">
-                <path d={coast} fill="#e3d2ad" stroke="#6f5734" strokeWidth="5" opacity="0.95" />
-                <path d={coast} fill="none" stroke="#4a3a20" strokeWidth="2" opacity="0.35" transform="translate(12,10)" />
-                <g fill="#b99f78" opacity="0.55">
-                  <circle cx="180" cy="200" r="6" />
-                  <circle cx="330" cy="150" r="6" />
-                  <circle cx="260" cy="300" r="6" />
+                <defs>
+                  <pattern id={`hatch-${scene.name}`} width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(38)">
+                    <line x1="0" y1="0" x2="0" y2="9" stroke="#c2a97f" strokeWidth="1.1" opacity="0.55" />
+                  </pattern>
+                </defs>
+                {/* شبكة إحداثيات ورقية */}
+                <g stroke="#bda880" strokeWidth="1" opacity="0.35">
+                  {[80, 160, 240, 320, 400, 480].map((y) => (
+                    <line key={`h${y}`} x1="0" y1={y} x2="600" y2={y} />
+                  ))}
+                  {[80, 160, 240, 320, 400, 480].map((x) => (
+                    <line key={`v${x}`} x1={x} y1="0" x2={x} y2="520" />
+                  ))}
                 </g>
+                <g transform="translate(90,10) scale(0.7)">
+                  <path d={coast} fill="#ecdcb6" stroke="none" />
+                  <path d={coast} fill={`url(#hatch-${scene.name})`} stroke="none" />
+                  <path d={coast} fill="none" stroke="#6f5734" strokeWidth="6" strokeLinejoin="round" />
+                  <path d={coast} fill="none" stroke="#3f3117" strokeWidth="1.6" strokeLinejoin="round" opacity="0.75" />
+                  <path d={coast} fill="none" stroke="#a58a5f" strokeWidth="1.2" opacity="0.5" transform="translate(11,9)" />
+                  <g>
+                    {[
+                      { x: 250, y: 236 },
+                      { x: 322, y: 296 },
+                      { x: 208, y: 330 },
+                    ].map((c, i) => (
+                      <g key={`city${i}`}>
+                        <circle cx={c.x} cy={c.y} r="13" fill="none" stroke="#5c4526" strokeWidth="2" opacity="0.55" />
+                        <circle cx={c.x} cy={c.y} r="5" fill="#5c4526" opacity="0.85" />
+                      </g>
+                    ))}
+                  </g>
                 </g>
               </svg>
             </div>
