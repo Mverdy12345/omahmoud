@@ -11,6 +11,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
+import { RENDER_STYLES } from "@/lib/styles";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -52,11 +53,8 @@ interface Stats {
   active: number;
 }
 
-const STYLE_OPTIONS = [
-  { id: "clean-dark", name: "داكن أنيق" },
-  { id: "neon-pop", name: "نيون حيوي" },
-  { id: "minimal-light", name: "فاتح بسيط" },
-];
+// الستايلات تأتي من السجل الواحد (src/lib/styles.ts) — أي ستايل جديد يظهر هنا تلقائيًا
+const STYLE_OPTIONS = RENDER_STYLES.map((s) => ({ id: s.id, name: s.nameAr }));
 
 const STATUS_VARIANT: Record<string, "success" | "destructive" | "warning" | "muted"> = {
   done: "success",
