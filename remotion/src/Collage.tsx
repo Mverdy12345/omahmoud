@@ -237,7 +237,7 @@ function buildPieces(
   const n = Math.min(slots === SLOTS ? 4 : 3, Math.max(3, Math.round(dur / 1.4)));
   const used: string[] = [];
   const usedKinds: ObjKind[] = [];
-  const order = [0, 1, 2, 3, 4];
+  const order = slots.map((_, i) => i);
   for (let k = order.length - 1; k > 0; k--) {
     const j = Math.floor(rand() * (k + 1));
     const tmp = order[k];
