@@ -139,18 +139,31 @@ function normWord(w: string): string {
 }
 
 function semanticFor(word: string): ObjKind | null {
-  const n = normWord(word);
-  if (n.length < 3) return null;
-  for (const entry of SEM) {
-    for (const w of entry.words) {
-      const nw = normWord(w);
-      if (n === nw) return entry.kind;
+  const base = normWord(word);
+  if (base.length < 3) return null;
+  // بندي فرصة للكلمة من غير «ال» و«و» في الأول (وأوراقك، الطيران، والسعر…)
+  const cands = [base];
+  const noWaw = base.replace(/^و/, "");
+  if (noWaw !== base) cands.push(noWaw);
+  for (const c of cands.slice()) {
+    const noAl = c.replace(/^ال/, "");
+    if (noAl !== c) cands.push(noAl);
+  }
+  for (const n of cands) {
+    if (n.length < 3) continue;
+    for (const entry of SEM) {
+      for (const w of entry.words) {
+        if (n === normWord(w)) return entry.kind;
+      }
     }
   }
-  for (const entry of SEM) {
-    for (const w of entry.words) {
-      const nw = normWord(w);
-      if (nw.length >= 4 && (n.startsWith(nw) || nw.startsWith(n))) return entry.kind;
+  for (const n of cands) {
+    if (n.length < 4) continue;
+    for (const entry of SEM) {
+      for (const w of entry.words) {
+        const nw = normWord(w);
+        if (nw.length >= 4 && (n.startsWith(nw) || nw.startsWith(n))) return entry.kind;
+      }
     }
   }
   return null;
