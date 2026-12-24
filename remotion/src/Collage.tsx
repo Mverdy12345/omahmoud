@@ -471,10 +471,10 @@ export const PaperStage: React.FC<{
               >
                 <defs>
                   <pattern id={`hatch-${scene.name}`} width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(38)">
-                    <line x1="0" y1="0" x2="0" y2="9" stroke="#a98e63" strokeWidth="1.2" opacity="0.7" />
+                    <line x1="0" y1="0" x2="0" y2="9" stroke="#9a7c4f" strokeWidth="1.4" opacity="0.8" />
                   </pattern>
                   <pattern id={`fiber-${scene.name}`} width="16" height="16" patternUnits="userSpaceOnUse">
-                    <rect width="16" height="16" fill="#e8d6b0" />
+                    <rect width="16" height="16" fill="#dbc49b" />
                     <path d="M0 6 H16" stroke="#dcc79f" strokeWidth="1" opacity="0.55" />
                     <path d="M6 0 V16" stroke="#f4e8cc" strokeWidth="1" opacity="0.5" />
                     <path d="M11 2 H15" stroke="#cfb891" strokeWidth="1" opacity="0.4" />
@@ -492,12 +492,12 @@ export const PaperStage: React.FC<{
                     <line key={`v${x}`} x1={x} y1="0" x2={x} y2="520" />
                   ))}
                 </g>
-                <g transform="translate(45,-6) scale(0.85)">
+                <g transform="translate(45,14) scale(0.85)">
                   {/* ظل الورقة المقطوعة */}
                   <path d={coast} fill="#3a2610" opacity="0.32" transform="translate(12,16)" />
                   <path d={coast} fill={`url(#fiber-${scene.name})`} stroke="none" />
                   <path d={coast} fill={`url(#hatch-${scene.name})`} stroke="none" />
-                  <path d={coast} fill="none" stroke="#5d4726" strokeWidth="5" strokeLinejoin="round" />
+                  <path d={coast} fill="none" stroke="#4a3720" strokeWidth="6" strokeLinejoin="round" />
                   <path d={coast} fill="none" stroke="#faf2dd" strokeWidth="2" strokeLinejoin="round" opacity="0.8" transform="translate(-3,-3)" />
                   <path d={coast} fill="none" stroke="#a58a5f" strokeWidth="1.2" opacity="0.45" transform="translate(9,7)" />
                   <g>
@@ -514,6 +514,16 @@ export const PaperStage: React.FC<{
                   </g>
                 </g>
               </svg>
+              <div
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  opacity: 0.22,
+                  mixBlendMode: "multiply",
+                  backgroundImage:
+                    "repeating-linear-gradient(0deg, rgba(140,110,70,0.10) 0px, rgba(140,110,70,0.10) 1px, transparent 1px, transparent 3px), repeating-linear-gradient(90deg, rgba(160,130,90,0.08) 0px, rgba(160,130,90,0.08) 1px, transparent 1px, transparent 5px)",
+                }}
+              />
             </div>
 
             {/* خط السفر المنقّط */}
