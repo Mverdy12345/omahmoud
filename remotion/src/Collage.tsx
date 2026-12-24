@@ -234,8 +234,9 @@ function buildPieces(scene: ScriptSection, words: Word[], seed: number): Piece[]
   const out: Piece[] = [];
   for (let i = 0; i < n; i++) {
     // كل عناصر المشهد تدخل في أول ~1.5 ثانية بترتيب الكلام، وتفضل ثابتة
-    const step = Math.min(0.5, Math.max(0.26, (dur * 0.3) / n));
-    const at = scene.start + 0.02 + i * step;
+    const step = Math.min(0.3, Math.max(0.16, (dur * 0.18) / n));
+    // أول قطعة تدخل مع ظهور الورقة نفسها، والباقي بسرعة — مفيش مشهد فاضي
+    const at = scene.start - 0.4 + i * step;
     const label = labelFor(words, at, scene.text, used);
     if (label) used.push(label);
     const kind = label
@@ -265,10 +266,10 @@ const PieceView: React.FC<{ piece: Piece; t: number; frame: number; fps: number 
   fps,
 }) => {
   const localFrame = frame - Math.round(piece.at * fps);
-  const enter = spring({ frame: localFrame, fps, config: { damping: 200, mass: 0.75 } });
+  const enter = spring({ frame: localFrame, fps, config: { damping: 26, mass: 0.6, stiffness: 150 } });
   const rad = (piece.dir * Math.PI) / 180;
-  const dx = (1 - enter) * 1250 * Math.cos(rad);
-  const dy = (1 - enter) * 1250 * Math.sin(rad);
+  const dx = (1 - enter) * 520 * Math.cos(rad);
+  const dy = (1 - enter) * 520 * Math.sin(rad);
   const wobble = Math.sin(t * 1.05 + piece.x) * 0.4;
   const rot = piece.rot + (1 - enter) * -14 + wobble;
   const opacity = interpolate(enter, [0, 0.35], [0, 1], { extrapolateRight: "clamp" });
