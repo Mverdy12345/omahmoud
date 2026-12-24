@@ -217,13 +217,26 @@ const SLOTS = [
   { x: 336, y: 556, w: 410, h: 392 },
 ];
 
+/** فتحات علوية لمشاهد الهوك والـCTA — كارت النص بيغطي النص التحتاني */
+const UPPER_SLOTS = [
+  { x: 66, y: 300, w: 400, h: 330 },
+  { x: 600, y: 288, w: 400, h: 330 },
+  { x: 336, y: 470, w: 410, h: 300 },
+];
+
 const KINDS: ObjKind[] = ["ticket", "bag", "plane", "pin", "arrow", "passport", "stamp"];
 
-function buildPieces(scene: ScriptSection, words: Word[], seed: number): Piece[] {
+function buildPieces(
+  scene: ScriptSection,
+  words: Word[],
+  seed: number,
+  slots: { x: number; y: number; w: number; h: number }[] = SLOTS
+): Piece[] {
   const rand = rng(seed);
   const dur = Math.max(0.8, scene.end - scene.start);
-  const n = Math.min(4, Math.max(3, Math.round(dur / 1.4)));
+  const n = Math.min(slots === SLOTS ? 4 : 3, Math.max(3, Math.round(dur / 1.4)));
   const used: string[] = [];
+  const usedKinds: ObjKind[] = [];
   const order = [0, 1, 2, 3, 4];
   for (let k = order.length - 1; k > 0; k--) {
     const j = Math.floor(rand() * (k + 1));
@@ -239,10 +252,12 @@ function buildPieces(scene: ScriptSection, words: Word[], seed: number): Piece[]
     const at = scene.start - 0.4 + i * step;
     const label = labelFor(words, at, scene.text, used);
     if (label) used.push(label);
+    const pool = KINDS.filter((k) => usedKinds.indexOf(k) < 0);
     const kind = label
-      ? KINDS[Math.floor(rand() * KINDS.length)]
-      : (["pin", "arrow", "stamp"] as ObjKind[])[Math.floor(rand() * 3)];
-    const slot = SLOTS[order[i % SLOTS.length]];
+      ? (pool.length ? pool[Math.floor(rand() * pool.length)] : KINDS[Math.floor(rand() * KINDS.length)])
+      : ((["pin", "arrow", "stamp"] as ObjKind[]).filter((k) => usedKinds.indexOf(k) < 0)[0] || "stamp");
+    usedKinds.push(kind);
+    const slot = slots[order[i % slots.length]];
     out.push({
       key: `${scene.name}-el${i}`,
       label,
@@ -338,7 +353,8 @@ export const PaperStage: React.FC<{
           .reduce<Word[]>((acc, g) => acc.concat(g.words), []);
         const seed = Math.round(scene.start * 1000) + idx * 17 + scene.name.length * 31;
         const rand = rng(seed + 5);
-        const pieces = buildPieces(scene, words, seed);
+        const isTextCardScene = scene.name === "hook" || idx === sections.length - 1;
+        const pieces = buildPieces(scene, words, seed, isTextCardScene ? UPPER_SLOTS : SLOTS);
         // خريطة حقيقية لو المشهد فيه اسم بلد، وإلا شكل ساحلي بديل
         const named = countryFor(scene.text);
         // خريطة حقيقية لكل مشهد: البلد المذكور، وإلا بلد من قائمة السفر بالترتيب
