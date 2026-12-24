@@ -22,7 +22,7 @@ import {
   useVideoConfig,
 } from "remotion";
 import type { CaptionGroup, ScriptSection } from "./props";
-import { COUNTRY_MAPS, countryFor } from "./maps";
+import { WORLD, countryFor, neighbours, windowFor } from "./maps";
 
 const PAPER = "#ece0c6";
 const PAPER_DEEP = "#d8c6a6";
@@ -245,10 +245,23 @@ const ELEMENT_SRC: Record<ObjKind, string> = {
 };
 
 const ObjectView: React.FC<{ kind: ObjKind; size: number }> = ({ kind, size }) => (
-  <Img
-    src={staticFile(ELEMENT_SRC[kind])}
-    style={{ display: "block", maxWidth: size, maxHeight: size, objectFit: "contain" }}
-  />
+  <div style={{ position: "relative", display: "flex", alignItems: "center", justifyContent: "center" }}>
+    <Img
+      src={staticFile(ELEMENT_SRC[kind])}
+      style={{
+        position: "absolute",
+        maxWidth: size * 1.035,
+        maxHeight: size * 1.035,
+        objectFit: "contain",
+        filter: "brightness(0) invert(1)",
+        opacity: 0.92,
+      }}
+    />
+    <Img
+      src={staticFile(ELEMENT_SRC[kind])}
+      style={{ position: "relative", display: "block", maxWidth: size, maxHeight: size, objectFit: "contain" }}
+    />
+  </div>
 );
 
 const PaperBackground: React.FC = () => (
@@ -276,7 +289,12 @@ const PaperBackground: React.FC = () => (
 );
 
 /** مكان القطعة البطلة: كبيرة ومربوطة بالكلمة، ومش بتخرج بره الورقة */
-const HERO_SLOT = { x: 150, y: 470, w: 780, h: 770 };
+const HERO_SLOTS = [
+  { x: 150, y: 470, w: 780, h: 770 },
+  { x: 58, y: 430, w: 720, h: 740 },
+  { x: 310, y: 540, w: 720, h: 700 },
+  { x: 190, y: 610, w: 740, h: 660 },
+];
 /** مشاهد كارت النص (هوك/CTA): القطعة فوق الكارت */
 const HERO_SLOT_UPPER = { x: 150, y: 250, w: 780, h: 540 };
 
@@ -285,31 +303,58 @@ const PRIORITY: ObjKind[] = ["wallet", "passport", "ticket", "plane", "pin", "ba
 
 const KINDS: ObjKind[] = ["ticket", "bag", "plane", "pin", "arrow", "passport", "stamp"];
 
-function buildPieces(
-  scene: ScriptSection,
-  words: Word[],
-  seed: number,
-  slot: { x: number; y: number; w: number; h: number } = HERO_SLOT
-): Piece[] {
-  const rand = rng(seed);
+/** أهم كلمة معنى في المشهد + نوعها */
+function heroWord(words: Word[]): { word: string; start: number; kind: ObjKind; rank: number } | null {
   const clean = (w: string) => w.replace(/[؟!.,،؛:«»"()]/g, "").trim();
-
-  // عنصر واحد بس في المشهد: أهم كلمة معنى اتقالت فيه
   let best: { word: string; start: number; kind: ObjKind; rank: number } | null = null;
   for (const w of words) {
     const kind = semanticFor(w.word);
     if (!kind) continue;
     const rank = PRIORITY.indexOf(kind);
     if (rank < 0) continue;
-    if (!best || rank < best.rank) {
-      best = { word: clean(w.word), start: w.start, kind, rank };
-    }
+    if (!best || rank < best.rank) best = { word: clean(w.word), start: w.start, kind, rank };
   }
+  return best;
+}
 
-  const kind: ObjKind = best ? best.kind : "pin";
+/** أنواع العناصر لكل مشهد بالترتيب — ممنوع نفس العنصر في مشهدين ورا بعض */
+function heroKindsFor(sections: ScriptSection[], groups: CaptionGroup[]): Record<string, ObjKind> {
+  const out: Record<string, ObjKind> = {};
+  let prev: ObjKind | null = null;
+  for (const sc of sections) {
+    const ws: Word[] = groups
+      .filter((g) => g.section === sc.name)
+      .reduce<Word[]>((acc, g) => acc.concat(g.words), []);
+    const ranked = ws
+      .map((w) => ({ w, kind: semanticFor(w.word) }))
+      .filter((x) => x.kind)
+      .sort((a, b) => PRIORITY.indexOf(a.kind as ObjKind) - PRIORITY.indexOf(b.kind as ObjKind));
+    let pick: ObjKind | null = null;
+    for (const r of ranked) {
+      if (r.kind !== prev) {
+        pick = r.kind as ObjKind;
+        break;
+      }
+    }
+    if (!pick) pick = prev ? (prev === "pin" ? "plane" : "pin") : "pin";
+    out[sc.name] = pick;
+    prev = pick;
+  }
+  return out;
+}
+
+function buildPieces(
+  scene: ScriptSection,
+  words: Word[],
+  seed: number,
+  slot: { x: number; y: number; w: number; h: number } = HERO_SLOTS[0],
+  forcedKind?: ObjKind
+): Piece[] {
+  const rand = rng(seed);
+  const best = heroWord(words);
+  const kind: ObjKind = forcedKind || (best ? best.kind : "pin");
   const label = best ? best.word : "";
   const at = best ? Math.min(best.start, scene.start - 0.15) : scene.start + 0.1;
-
   return [
     {
       key: `${scene.name}-hero`,
@@ -396,6 +441,7 @@ export const PaperStage: React.FC<{
   const t = frame / fps;
 
   const visible = sections.filter((s) => t >= s.start - 0.35 && t <= s.end + 0.2);
+  const heroKinds = heroKindsFor(sections, groups);
 
   return (
     <AbsoluteFill>
@@ -408,13 +454,17 @@ export const PaperStage: React.FC<{
         const rand = rng(seed + 5);
         const isTextCardScene =
           scene.name === "hook" || scene.name === "cta" || idx === visible.length - 1;
-        const pieces = buildPieces(scene, words, seed, isTextCardScene ? HERO_SLOT_UPPER : HERO_SLOT);
+        const slot = isTextCardScene ? HERO_SLOT_UPPER : HERO_SLOTS[idx % HERO_SLOTS.length];
+        const pieces = buildPieces(scene, words, seed, slot, heroKinds[scene.name]);
         // خريطة حقيقية لو المشهد فيه اسم بلد، وإلا شكل ساحلي بديل
         const named = countryFor(scene.text);
-        // خريطة حقيقية لكل مشهد: البلد المذكور، وإلا بلد من قائمة السفر بالترتيب
-        const FALLBACK_MAPS = ["eg", "tr", "ae", "gr", "it"];
-        const code = named && COUNTRY_MAPS[named] ? named : FALLBACK_MAPS[idx % FALLBACK_MAPS.length];
-        const coast = COUNTRY_MAPS[code] ? COUNTRY_MAPS[code].d : COASTS[Math.floor(rand() * COASTS.length)];
+        // بلد حقيقي لكل مشهد: المذكور، وإلا بلد من قائمة السفر بالترتيب
+        const FALLBACK_MAPS = ["egy", "tur", "are", "grc", "ita"];
+        const code = named && WORLD[named] ? named : FALLBACK_MAPS[idx % FALLBACK_MAPS.length];
+        const win = windowFor(code, 0.4);
+        const winW = win[2] - win[0];
+        const winH = win[3] - win[1];
+        const nearCodes = neighbours(win).filter((c) => c !== code);
         const plateRot = -2 + rand() * 4;
         const fadeOut = interpolate(t, [scene.end - 0.22, scene.end + 0.1], [1, 0], {
           extrapolateLeft: "clamp",
@@ -465,54 +515,58 @@ export const PaperStage: React.FC<{
               <svg
                 width={plateW}
                 height={plateH}
-                viewBox="0 0 600 620"
-                preserveAspectRatio="xMidYMid meet"
+                viewBox={`${win[0]} ${win[1]} ${winW} ${winH}`}
+                preserveAspectRatio="xMidYMid slice"
                 style={{ position: "absolute", inset: 0 }}
               >
                 <defs>
-                  <pattern id={`hatch-${scene.name}`} width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(38)">
-                    <line x1="0" y1="0" x2="0" y2="9" stroke="#9a7c4f" strokeWidth="1.4" opacity="0.8" />
+                  <pattern id={`hatch-${scene.name}`} width="2.4" height="2.4" patternUnits="userSpaceOnUse" patternTransform="rotate(38)">
+                    <line x1="0" y1="0" x2="0" y2="2.4" stroke="#9a7c4f" strokeWidth="0.32" opacity="0.55" />
                   </pattern>
-                  <pattern id={`fiber-${scene.name}`} width="16" height="16" patternUnits="userSpaceOnUse">
-                    <rect width="16" height="16" fill="#dbc49b" />
-                    <path d="M0 6 H16" stroke="#dcc79f" strokeWidth="1" opacity="0.55" />
-                    <path d="M6 0 V16" stroke="#f4e8cc" strokeWidth="1" opacity="0.5" />
-                    <path d="M11 2 H15" stroke="#cfb891" strokeWidth="1" opacity="0.4" />
+                  <pattern id={`fiber-${scene.name}`} width="4" height="4" patternUnits="userSpaceOnUse">
+                    <rect width="4" height="4" fill="#dbc49b" />
+                    <path d="M0 1.6 H4" stroke="#cfb891" strokeWidth="0.22" opacity="0.5" />
+                    <path d="M1.6 0 V4" stroke="#f2e3c4" strokeWidth="0.22" opacity="0.45" />
                   </pattern>
-                  <filter id={`cutShadow-${scene.name}`} x="-25%" y="-25%" width="150%" height="150%">
-                    <feDropShadow dx="8" dy="12" stdDeviation="8" floodColor="#3a2610" floodOpacity="0.5" />
-                  </filter>
                 </defs>
-                {/* شبكة إحداثيات ورقية */}
-                <g stroke="#bda880" strokeWidth="1" opacity="0.35">
-                  {[80, 160, 240, 320, 400, 480].map((y) => (
-                    <line key={`h${y}`} x1="0" y1={y} x2="600" y2={y} />
-                  ))}
-                  {[80, 160, 240, 320, 400, 480].map((x) => (
-                    <line key={`v${x}`} x1={x} y1="0" x2={x} y2="520" />
+                <g>
+                  {nearCodes.map((c) => (
+                    <path key={c} d={WORLD[c].d} fill="#e9d9b6" stroke="#a58a5f" strokeWidth={0.7} opacity={0.85} />
                   ))}
                 </g>
-                <g transform="translate(45,14) scale(0.85)">
-                  {/* ظل الورقة المقطوعة */}
-                  <path d={coast} fill="#3a2610" opacity="0.32" transform="translate(12,16)" />
-                  <path d={coast} fill={`url(#fiber-${scene.name})`} stroke="none" />
-                  <path d={coast} fill={`url(#hatch-${scene.name})`} stroke="none" />
-                  <path d={coast} fill="none" stroke="#4a3720" strokeWidth="6" strokeLinejoin="round" />
-                  <path d={coast} fill="none" stroke="#faf2dd" strokeWidth="2" strokeLinejoin="round" opacity="0.8" transform="translate(-3,-3)" />
-                  <path d={coast} fill="none" stroke="#a58a5f" strokeWidth="1.2" opacity="0.45" transform="translate(9,7)" />
+                <g>
+                  <path d={WORLD[code].d} fill="#3a2610" opacity="0.28" transform={`translate(${winW * 0.012},${winH * 0.016})`} />
+                  <path d={WORLD[code].d} fill={`url(#fiber-${scene.name})`} stroke="none" />
+                  <path d={WORLD[code].d} fill={`url(#hatch-${scene.name})`} stroke="none" />
+                  <path d={WORLD[code].d} fill="none" stroke="#4a3720" strokeWidth={1.5} strokeLinejoin="round" />
+                  <path d={WORLD[code].d} fill="none" stroke="#faf2dd" strokeWidth={0.6} strokeLinejoin="round" opacity="0.7" transform={`translate(${-winW * 0.004},${-winH * 0.005})`} />
+                </g>
                   <g>
                     {[
-                      { x: 250, y: 236 },
-                      { x: 322, y: 296 },
-                      { x: 208, y: 330 },
+                      { fx: 0.34, fy: 0.42 },
+                      { fx: 0.62, fy: 0.58 },
+                      { fx: 0.46, fy: 0.72 },
                     ].map((c, i) => (
                       <g key={`city${i}`}>
-                        <circle cx={c.x} cy={c.y} r="13" fill="none" stroke="#5c4526" strokeWidth="2" opacity="0.55" />
-                        <circle cx={c.x} cy={c.y} r="5" fill="#5c4526" opacity="0.85" />
+                        <circle
+                          cx={WORLD[code].b[0] + (WORLD[code].b[2] - WORLD[code].b[0]) * c.fx}
+                          cy={WORLD[code].b[1] + (WORLD[code].b[3] - WORLD[code].b[1]) * c.fy}
+                          r={Math.max(winW, winH) * 0.012}
+                          fill="none"
+                          stroke="#5c4526"
+                          strokeWidth={Math.max(winW, winH) * 0.0022}
+                          opacity="0.5"
+                        />
+                        <circle
+                          cx={WORLD[code].b[0] + (WORLD[code].b[2] - WORLD[code].b[0]) * c.fx}
+                          cy={WORLD[code].b[1] + (WORLD[code].b[3] - WORLD[code].b[1]) * c.fy}
+                          r={Math.max(winW, winH) * 0.0045}
+                          fill="#5c4526"
+                          opacity="0.85"
+                        />
                       </g>
                     ))}
                   </g>
-                </g>
               </svg>
               <div
                 style={{
