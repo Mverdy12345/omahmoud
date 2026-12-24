@@ -1,0 +1,152 @@
+# خط إنتاج الرندر — يعمل على GitHub-hosted runner (مجاني على الريبو العام)
+#
+# التشغيل: repository_dispatch من Vercel (src/lib/render-queue.ts) بمفتاح GH_DISPATCH_TOKEN
+# الـpayload يحمل job_id فقط — كل تفاصيل المهمة تُقرأ من Turso (render_jobs).
+#
+# الخطوات: تحضير الصوت (edge-tts + auto-editor) → التفريغ والتوقيتات (faster-whisper)
+# → الخط الزمني → رندر Remotion 1080×1920 → رفع MP4+SRT إلى GitHub Releases
+# → تحديث Turso (worker/finalize.py) → تنظيف الريليزات الأقدم من 30 يومًا.
+
+
+name: render-job
+
+
+on:
+  repository_dispatch:
+    types: [render_job]
+
+
+permissions:
+  contents: write
+
+
+concurrency:
+  group: render-${{ github.event.client_payload.job_id }}
+  cancel-in-progress: false
+
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+
+    env:
+      JOB_ID: ${{ github.event.client_payload.job_id }}
+      WORK_DIR: ${{ github.workspace }}/work
+      WHISPER_MODEL: small
+      TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+      TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+
+
+    steps:
+      - name: تحقق من الـpayload
+        run: |
+          if [ -z "$JOB_ID" ]; then
+            echo "::error::client_payload.job_id مفقود"
+            exit 1
+          fi
+          echo "المهمة: $JOB_ID"
+
+
+      - name: checkout
+        uses: actions/checkout@v4
+
+
+      - name: Python 3.11 (مع كاش pip)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: worker/requirements.txt
+
+
+      - name: تثبيت تبعيات الـworker
+        run: pip install -r worker/requirements.txt
+
+
+      - name: Node 20 (مع كاش npm)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: remotion/package-lock.json
+
+
+      - name: تثبيت تبعيات Remotion
+        run: npm ci --prefix remotion
+
+
+      - name: كاش موديل Whisper
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: whisper-${{ env.WHISPER_MODEL }}-v1
+
+
+      - name: تسجيل معرف التشغيل في Turso
+        run: |
+          python -c 'import os,sys; sys.path.insert(0,"worker"); import db as dbm; dbm.set_run_id(os.environ["JOB_ID"], os.environ.get("GH_RUN_ID","")); print("run id recorded")'
+        env:
+          GH_RUN_ID: ${{ github.run_id }}
+
+
+      - name: تحضير الصوت والكابشن والخط الزمني (worker/job.py)
+        run: python worker/job.py "$JOB_ID"
+
+
+      - name: نسخ الصوت إلى public لـRemotion
+        run: |
+          mkdir -p remotion/public
+          cp work/narration.mp3 remotion/public/narration.mp3
+
+
+      - name: تجهيز متصفح الرندر (Chrome headless)
+        working-directory: remotion
+        run: npx remotion browser ensure
+
+
+      - name: رندر الفيديو (Remotion 1080×1920)
+        run: |
+          cd remotion
+          npx remotion render src/index.ts VerticalShort "$WORK_DIR/video.mp4" \
+            --props "$WORK_DIR/props.json" \
+            --concurrency=2 \
+            --log=error
+
+
+      - name: رفع MP4 + SRT إلى GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: render-${{ env.JOB_ID }}
+        run: |
+          cp "$WORK_DIR/narration.srt" "$WORK_DIR/captions.srt"
+          gh release create "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "رندر $JOB_ID" \
+            --notes "ناتج خط الإنتاج — task_id: $JOB_ID"
+          gh release upload "$TAG" \
+            "$WORK_DIR/video.mp4" \
+            "$WORK_DIR/captions.srt" \
+            --repo "$GITHUB_REPOSITORY"
+          echo "VIDEO_URL=https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/video.mp4" >> "$GITHUB_ENV"
+          echo "SRT_URL=https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/captions.srt" >> "$GITHUB_ENV"
+
+
+      - name: تحديث Turso بالنتيجة (done)
+        run: python worker/finalize.py done "$JOB_ID" "$VIDEO_URL" "$SRT_URL" "$WORK_DIR/video.mp4"
+
+
+      - name: تنظيف ريليزات الرندر الأقدم من 30 يومًا
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python worker/cleanup_releases.py 30
+
+
+      - name: تسجيل الفشل في Turso + حفظ أثر التشخيص
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python worker/finalize.py failed "$JOB_ID" "فشل الرندر — راجع لوج التشغيل في Actions" || true
