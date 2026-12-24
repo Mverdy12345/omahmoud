@@ -333,8 +333,11 @@ export const PaperStage: React.FC<{
         const rand = rng(seed + 5);
         const pieces = buildPieces(scene, words, seed);
         // خريطة حقيقية لو المشهد فيه اسم بلد، وإلا شكل ساحلي بديل
-        const code = countryFor(scene.text);
-        const coast = code && COUNTRY_MAPS[code] ? COUNTRY_MAPS[code].d : COASTS[Math.floor(rand() * COASTS.length)];
+        const named = countryFor(scene.text);
+        // خريطة حقيقية لكل مشهد: البلد المذكور، وإلا بلد من قائمة السفر بالترتيب
+        const FALLBACK_MAPS = ["eg", "tr", "ae", "gr", "it"];
+        const code = named && COUNTRY_MAPS[named] ? named : FALLBACK_MAPS[idx % FALLBACK_MAPS.length];
+        const coast = COUNTRY_MAPS[code] ? COUNTRY_MAPS[code].d : COASTS[Math.floor(rand() * COASTS.length)];
         const plateRot = -2 + rand() * 4;
         const fadeOut = interpolate(t, [scene.end - 0.22, scene.end + 0.1], [1, 0], {
           extrapolateLeft: "clamp",
