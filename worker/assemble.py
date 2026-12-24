@@ -113,7 +113,13 @@ def build_words(sections: List[Dict[str, Any]], asr_words: List[Dict[str, Any]])
     for item, t in zip(script, times):
         if t is None:
             continue
-        words.append({"word": item["word"], "start": round(t[0], 3), "end": round(t[1], 3)})
+        # القسم من السكريبت نفسه (مش من التوقيت) — كل مشهد ياخد كلماته بالظبط
+        words.append({
+            "word": item["word"],
+            "section": item["section"],
+            "start": round(t[0], 3),
+            "end": round(t[1], 3),
+        })
     return words
 
 
@@ -146,7 +152,7 @@ def group_words(words: List[Dict[str, Any]], sections: List[Dict[str, Any]]) -> 
         current = []
 
     for w in words:
-        sec = section_for(w["start"])
+        sec = w.get("section") or section_for(w["start"])
         if current:
             gap = w["start"] - current[-1]["end"]
             ends_sentence = current[-1]["word"].endswith(SENTENCE_ENDINGS)
