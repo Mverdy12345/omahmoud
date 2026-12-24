@@ -148,5 +148,4 @@ jobs:
         if: failure()
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          python worker/finalize.py failed "$JOB_ID" "فشل الرندر — راجع لوج التشغيل في Actions" || true
+        run: python -c "import os,sys; sys.path.insert(0,'worker'); import db as d; d.fail_job(os.environ['JOB_ID'],'workflow failed on GitHub Actions - see run logs')"
